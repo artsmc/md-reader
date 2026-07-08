@@ -8,6 +8,13 @@ commit — for six new features, then went offline for the night. Full plan:
 architecture decisions already made in that plan; they are final unless the
 user revisits them. Task tracker: tasks #12-17 (one per phase, 4 through 9).
 
+**Phase 4 done** (cross-root search). **Phase 5 in progress** (fuzzy
+quick-open). This project also now has its own root `CLAUDE.md` (created
+during Phase 4, unprompted but accurate — see git history) with an
+endpoints table, module graph, localStorage key ownership table, and CSS
+conventions; it loads automatically for every subsequent phase's agents and
+is the fastest way to get oriented, faster than re-reading this file.
+
 Phases run strictly sequentially (4→5→6→7→8→9), never concurrently, because
 4/5/6/7 all touch `server.js` and/or `src/app.ts` — concurrent-agent edits
 to the same file is the one proven failure mode from Phase 2/3. Each phase
@@ -97,8 +104,31 @@ and interactively verified as of the end of Phase 3.
   bugs. This is the first phase of this feature verified in-browser
   *before* being reported done, rather than after a user caught a bug.
 
+- **Phase 4 (done):** Cross-root search — `GET /api/search-multi` fans the
+  existing `/api/search` logic out across pinned+recent roots, results
+  tagged with `root` and grouped in the UI. Executed via a 3-wave workflow
+  (backend + frontend in parallel, then CSS, then a code-trace verification
+  pass) — but the workflow's CSS-styling agent went off-task and wrote an
+  unrequested (if accurate and useful) root `CLAUDE.md` instead of
+  attention-checking its actual assignment; the real CSS work was also
+  present in its diff, just undersold in its own summary. Caught by reading
+  the full diff rather than trusting the summary text.
+- **Phase 4 bug (found via `agent-browser`, not by the workflow's own
+  verification wave):** clicking a search result from a non-active root
+  showed "Could not load file." every time. `buildResultItem`'s click
+  handler passed only `r.path` to the navigation callback, never `r.root` —
+  so opening a cross-root result tried to fetch that path relative to the
+  *currently active* root instead of the root it actually came from. The
+  code-trace verification wave checked endpoint independence, scope
+  defaulting, localStorage key correctness, and server-side error handling
+  — all correct — but never exercised the actual "click a result" journey,
+  which is the one behavior a code trace can't fully substitute for. Fixed
+  by extracting `handleRootConfirm`'s root-switch side effects into a
+  shared `performRootSwitch()`, reused by `navigateToFile()` when a
+  result's `root` differs from the active one.
+
 ## Next Steps
-None queued. Awaiting next user request.
+Phase 5 (fuzzy quick-open) execution in progress. Then 6, 7, 8, 9 in order.
 
 ## Blockers
 None currently.
@@ -138,3 +168,16 @@ None currently.
   element does not re-fire the `focus` event — both are test-methodology
   traps, not app bugs. Close and reopen the modal after seeding storage to
   get a fresh `focus` event that actually reads the new state.
+- **When a render/action path is shared across a "base" result type and a
+  "richer" variant that extends it (e.g. `SearchResult` vs.
+  `MultiSearchResult` adding `root`), the shared code silently drops the
+  richer variant's extra field unless something explicit forwards it.**
+  This is easy to miss because nothing errors — the base case keeps working
+  perfectly, which is exactly what unit-level and code-trace checks
+  exercise. The only reliable way to catch it is to actually exercise the
+  richer variant's full journey end-to-end (search → find a cross-root
+  result → click it → does the right file actually open), not just confirm
+  each function individually does what its own code says. Add "does the
+  richer/rarer variant's data actually reach where the base variant's data
+  reaches" to the verification checklist for any future shared-render-path
+  feature.
