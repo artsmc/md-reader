@@ -159,10 +159,11 @@ export class PaletteManager {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         this.openActive();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        this.close();
       }
+      // Escape is handled by app.ts via Escape handler coordination (mirrors
+      // dirPicker.ts) so that closing the palette can't also leak through to
+      // close an unrelated overlay (root modal / lightbox) via the shared
+      // document-level Escape listener.
     });
 
     // Click-outside-close (capture phase), mirroring dirPicker.ts.

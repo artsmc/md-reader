@@ -612,7 +612,9 @@ lightboxEl.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (dirPicker.isDropdownOpen()) {
+    if (palette.isOpen()) {
+      palette.close();
+    } else if (dirPicker.isDropdownOpen()) {
       dirPicker.closeDropdown();
     } else if (!rootModalEl.classList.contains('hidden')) {
       hideRootModal();
