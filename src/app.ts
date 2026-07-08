@@ -1,0 +1,473 @@
+/**
+ * app.ts - Application entry point.
+ *
+ * Orchestrates every extracted module (StateManager, FileManager,
+ * RenderingEngine, ViewModeManager, CopyPopoverManager, SearchManager) and
+ * owns the DOM glue that was never split into its own module: the sidebar
+ * file tree, the folder-visibility filter panel, the tab bar, and the
+ * mermaid lightbox. See specs/FRS.md - "app.ts orchestrates all modules,
+ * wires event listeners, calls init(); no module imports from app.ts."
+ */
+import { StateManager } from './state';
+import { FileManager } from './fileManager';
+import { RenderingEngine } from './rendering';
+import { ViewModeManager } from './viewModes';
+import { CopyPopoverManager } from './copyPopover';
+import { SearchManager } from './searchManager';
+import { expandAncestors } from './domHelpers';
+
+interface TreeNode {
+  type: 'dir' | 'file';
+  name: string;
+  path: string;
+  children?: TreeNode[];
+}
+
+interface TreeResponse {
+  root: string;
+  tree: TreeNode[];
+}
+
+function requireEl<T extends HTMLElement = HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`app: #${id} not found`);
+  return el as T;
+}
+
+if ('serviceWorker' in navigator) {
+  void navigator.serviceWorker.register('/sw.js');
+}
+
+const mainEl = requireEl('main');
+const treeEl = requireEl('tree');
+const searchEl = requireEl<HTMLInputElement>('search');
+const contentEl = requireEl('content');
+const placeholderEl = requireEl('placeholder');
+const tabbarEl = requireEl('tabbar');
+const toolbarEl = requireEl('toolbar');
+const toolbarPathEl = requireEl('toolbar-path');
+const contentMatchesEl = requireEl('content-matches');
+const folderFilterListEl = requireEl('folder-filter-list');
+const folderFilterPanelEl = requireEl('folder-filter-panel');
+
+const lightboxEl = requireEl('lightbox');
+const lightboxCanvasEl = requireEl('lightbox-canvas');
+let panZoomInstance: PanZoomInstance | null = null;
+
+const copyPopoverBtn = requireEl('copy-popover-btn');
+const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popover-label');
+if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
+
+const state = new StateManager();
+state.loadPersisted();
+
+const fileManager = new FileManager(state);
+const renderingEngine = new RenderingEngine(state);
+const viewModeManager = new ViewModeManager(state, renderingEngine);
+
+const copyPopover = new CopyPopoverManager(state, {
+  popoverEl: requireEl('copy-popover'),
+  buttonEl: copyPopoverBtn,
+  labelEl: copyPopoverLabelEl,
+  contentEl,
+  toolbarEl,
+  scrollEl: mainEl,
+});
+
+let lastTreeJson: TreeResponse | null = null;
+
+// --- Tree rendering & folder visibility -------------------------------------------------
+
+function renderTree(nodes: TreeNode[], container: HTMLElement): void {
+  const list = document.createElement('div');
+  list.className = 'tree-list';
+  const { expandedPaths } = state.getState();
+
+  for (const node of nodes) {
+    if (node.type === 'dir') {
+      const wrap = document.createElement('div');
+      wrap.className = 'tree-dir';
+      wrap.dataset.path = node.path;
+
+      const label = document.createElement('div');
+      label.className = 'tree-label';
+      label.textContent = '\u{1F4C1} ' + node.name;
+
+      const isExpanded = expandedPaths.has(node.path);
+      const childrenWrap = document.createElement('div');
+      childrenWrap.className = 'tree-children' + (isExpanded ? '' : ' collapsed');
+      renderTree(node.children ?? [], childrenWrap);
+
+      label.addEventListener('click', () => {
+        const collapsed = childrenWrap.classList.toggle('collapsed');
+        if (collapsed) expandedPaths.delete(node.path);
+        else expandedPaths.add(node.path);
+        state.persist();
+      });
+
+      wrap.appendChild(label);
+      wrap.appendChild(childrenWrap);
+      list.appendChild(wrap);
+    } else {
+      const wrap = document.createElement('div');
+      wrap.className = 'tree-file';
+
+      const label = document.createElement('div');
+      label.className = 'tree-label';
+      label.textContent = '\u{1F4C4} ' + node.name;
+      label.dataset.path = node.path;
+      label.addEventListener('click', () => void openFile(node.path));
+
+      wrap.appendChild(label);
+      list.appendChild(wrap);
+    }
+  }
+  container.appendChild(list);
+}
+
+function applyTreeFilters(): void {
+  treeEl.replaceChildren();
+  const { hiddenFolders } = state.getState();
+  const visible = (lastTreeJson?.tree ?? []).filter((n) => !hiddenFolders.has(n.path));
+  renderTree(visible, treeEl);
+}
+
+function reapplySearchAndActive(): void {
+  const { search, currentPath } = state.getState();
+  if (search.trim()) searchManager.filterTree(search);
+  if (currentPath) setActiveLabel(currentPath);
+}
+
+function renderFolderFilterPanel(): void {
+  folderFilterListEl.replaceChildren();
+  if (!lastTreeJson) return;
+  const { hiddenFolders } = state.getState();
+
+  for (const node of lastTreeJson.tree) {
+    if (node.type !== 'dir') continue;
+
+    const row = document.createElement('div');
+    row.className = 'folder-filter-row';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.id = 'folder-filter-' + node.path;
+    checkbox.checked = !hiddenFolders.has(node.path);
+
+    const label = document.createElement('label');
+    label.htmlFor = checkbox.id;
+    label.textContent = node.name;
+
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) hiddenFolders.delete(node.path);
+      else hiddenFolders.add(node.path);
+      state.persist();
+      applyTreeFilters();
+      reapplySearchAndActive();
+    });
+
+    row.appendChild(checkbox);
+    row.appendChild(label);
+    folderFilterListEl.appendChild(row);
+  }
+}
+
+async function loadTree(): Promise<void> {
+  const res = await fetch('/api/tree');
+  lastTreeJson = (await res.json()) as TreeResponse;
+  applyTreeFilters();
+  renderFolderFilterPanel();
+}
+
+async function refreshTree(): Promise<void> {
+  const refreshBtn = requireEl('refresh-tree');
+  refreshBtn.classList.add('spinning');
+  try {
+    await loadTree();
+    reapplySearchAndActive();
+  } finally {
+    refreshBtn.classList.remove('spinning');
+  }
+}
+
+function setActiveLabel(path: string): HTMLElement | null {
+  document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
+  for (const label of document.querySelectorAll<HTMLElement>('.tree-file .tree-label')) {
+    if (label.dataset.path === path) {
+      label.classList.add('active');
+      return label;
+    }
+  }
+  return null;
+}
+
+requireEl('filter-folders').addEventListener('click', (e) => {
+  e.stopPropagation();
+  folderFilterPanelEl.classList.toggle('hidden');
+});
+
+document.addEventListener('click', (e) => {
+  if (
+    !folderFilterPanelEl.classList.contains('hidden') &&
+    e.target instanceof Node &&
+    !folderFilterPanelEl.contains(e.target) &&
+    e.target !== document.getElementById('filter-folders')
+  ) {
+    folderFilterPanelEl.classList.add('hidden');
+  }
+});
+
+requireEl('filter-select-all').addEventListener('click', () => {
+  state.getState().hiddenFolders.clear();
+  state.persist();
+  applyTreeFilters();
+  reapplySearchAndActive();
+  renderFolderFilterPanel();
+});
+
+requireEl('filter-select-none').addEventListener('click', () => {
+  if (!lastTreeJson) return;
+  const { hiddenFolders } = state.getState();
+  for (const node of lastTreeJson.tree) {
+    if (node.type === 'dir') hiddenFolders.add(node.path);
+  }
+  state.persist();
+  applyTreeFilters();
+  reapplySearchAndActive();
+  renderFolderFilterPanel();
+});
+
+requireEl('refresh-tree').addEventListener('click', () => void refreshTree());
+
+// --- Tab bar ------------------------------------------------------------------------------
+
+function renderTabs(): void {
+  tabbarEl.replaceChildren();
+  const { openTabs, currentPath } = state.getState();
+  if (openTabs.length === 0) {
+    tabbarEl.classList.add('hidden');
+    return;
+  }
+  tabbarEl.classList.remove('hidden');
+
+  for (const path of openTabs) {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (path === currentPath ? ' active' : '');
+    tab.title = path;
+
+    const label = document.createElement('span');
+    label.className = 'tab-label';
+    label.textContent = path.slice(path.lastIndexOf('/') + 1);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'tab-close';
+    closeBtn.textContent = '×';
+    closeBtn.title = 'Close tab';
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeTab(path);
+    });
+
+    tab.appendChild(label);
+    tab.appendChild(closeBtn);
+    tab.addEventListener('click', () => void openFile(path));
+    tabbarEl.appendChild(tab);
+  }
+}
+
+function closeTab(path: string): void {
+  const wasActive = state.getState().currentPath === path;
+  fileManager.closeTab(path);
+  const { currentPath } = state.getState();
+
+  if (wasActive) {
+    if (currentPath === null) {
+      toolbarEl.classList.add('hidden');
+      tabbarEl.classList.add('hidden');
+      contentEl.style.display = 'none';
+      placeholderEl.style.display = 'block';
+      document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
+    } else {
+      toolbarPathEl.textContent = currentPath;
+      setActiveLabel(currentPath);
+      void renderActiveFile();
+    }
+  }
+
+  renderTabs();
+  state.persist();
+}
+
+// --- File open / render --------------------------------------------------------------------
+
+function wireMermaidLightbox(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('.mermaid-wrap').forEach((wrap) => {
+    wrap.addEventListener('click', () => {
+      const svg = wrap.querySelector('svg');
+      if (svg) openLightbox(svg);
+    });
+  });
+}
+
+async function renderActiveFile(): Promise<void> {
+  const { currentPath, currentRaw, viewMode } = state.getState();
+  placeholderEl.style.display = 'none';
+  contentEl.style.display = 'block';
+  copyPopover.hide();
+
+  if (currentRaw === null) {
+    contentEl.replaceChildren();
+    const p = document.createElement('p');
+    p.textContent = 'Could not load file.';
+    contentEl.appendChild(p);
+    return;
+  }
+
+  const rendered = renderingEngine.render(currentRaw, viewMode);
+  contentEl.replaceChildren(rendered);
+  await renderingEngine.runMermaid(rendered);
+  wireMermaidLightbox(rendered);
+
+  if (currentPath) mainEl.scrollTop = fileManager.getScrollPosition(currentPath);
+}
+
+async function openFile(path: string): Promise<void> {
+  const previousScrollTop = mainEl.scrollTop;
+  await fileManager.openFile(path, previousScrollTop);
+
+  const { currentPath } = state.getState();
+  if (currentPath) {
+    toolbarPathEl.textContent = currentPath;
+    toolbarEl.classList.remove('hidden');
+    setActiveLabel(currentPath);
+  }
+  renderTabs();
+  state.persist();
+
+  await renderActiveFile();
+}
+
+async function navigateToFile(path: string): Promise<void> {
+  const { hiddenFolders, expandedPaths } = state.getState();
+  const topLevel = path.split('/')[0];
+  if (hiddenFolders.has(topLevel)) {
+    hiddenFolders.delete(topLevel);
+    applyTreeFilters();
+    renderFolderFilterPanel();
+  }
+  expandAncestors(path, expandedPaths);
+  await openFile(path);
+  const activeLabel = document.querySelector<HTMLElement>('.tree-label.active');
+  activeLabel?.scrollIntoView({ block: 'center' });
+}
+
+contentEl.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement;
+  const link = target.closest<HTMLElement>('[data-doc-link]');
+  if (!link) return;
+  e.preventDefault();
+  void navigateToFile(link.dataset.docLink ?? '');
+});
+
+toolbarPathEl.title = 'Reveal in folder tree';
+toolbarPathEl.addEventListener('click', () => {
+  const { currentPath, expandedPaths } = state.getState();
+  if (!currentPath) return;
+  expandAncestors(currentPath, expandedPaths);
+  state.persist();
+  const activeLabel = document.querySelector<HTMLElement>('.tree-label.active');
+  activeLabel?.scrollIntoView({ block: 'center' });
+});
+
+// --- View mode toggle (mermaid must be re-run/re-wired after a raw->rendered switch) --------
+
+viewModeManager.init();
+
+function afterModeChange(): void {
+  const { viewMode, currentRaw } = state.getState();
+  if (viewMode !== 'rendered' || currentRaw === null) return;
+  void renderingEngine.runMermaid(contentEl).then(() => wireMermaidLightbox(contentEl));
+}
+
+requireEl('mode-rendered').addEventListener('click', afterModeChange);
+requireEl('mode-raw').addEventListener('click', afterModeChange);
+
+// --- Mermaid lightbox ------------------------------------------------------------------------
+
+function openLightbox(svgEl: SVGElement): void {
+  lightboxCanvasEl.replaceChildren();
+  const clone = svgEl.cloneNode(true) as SVGElement;
+  clone.removeAttribute('width');
+  clone.removeAttribute('height');
+  clone.style.width = '100%';
+  clone.style.height = '100%';
+  lightboxCanvasEl.appendChild(clone);
+  lightboxEl.classList.add('open');
+
+  panZoomInstance?.destroy();
+  panZoomInstance = svgPanZoom(clone, {
+    zoomEnabled: true,
+    controlIconsEnabled: false,
+    fit: true,
+    center: true,
+    minZoom: 0.2,
+    maxZoom: 20,
+  });
+}
+
+function closeLightbox(): void {
+  lightboxEl.classList.remove('open');
+  panZoomInstance?.destroy();
+  panZoomInstance = null;
+  lightboxCanvasEl.replaceChildren();
+}
+
+requireEl('zoom-in').addEventListener('click', () => panZoomInstance?.zoomIn());
+requireEl('zoom-out').addEventListener('click', () => panZoomInstance?.zoomOut());
+requireEl('zoom-reset').addEventListener('click', () => {
+  panZoomInstance?.resetZoom();
+  panZoomInstance?.center();
+});
+requireEl('zoom-close').addEventListener('click', closeLightbox);
+
+lightboxEl.addEventListener('click', (e) => {
+  if (e.target === lightboxEl) closeLightbox();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeLightbox();
+});
+
+// --- Search -------------------------------------------------------------------------------
+
+const searchManager = new SearchManager(state, { treeEl, contentMatchesEl }, navigateToFile);
+
+searchEl.addEventListener('input', () => {
+  const raw = searchEl.value;
+  searchManager.filterTree(raw);
+  state.setState({ search: raw });
+  state.persist();
+  searchManager.scheduleContentSearch(raw);
+});
+
+// --- Init ---------------------------------------------------------------------------------
+
+copyPopover.init();
+
+async function init(): Promise<void> {
+  await loadTree();
+  renderTabs();
+
+  const { search, currentPath } = state.getState();
+  if (search) {
+    searchEl.value = search;
+    searchManager.filterTree(search);
+    await searchManager.searchContent(search.trim());
+  }
+
+  if (currentPath) {
+    await openFile(currentPath);
+  }
+}
+
+void init();

@@ -11,9 +11,10 @@
  * mermaid.run() replaces the wrapper's contents with a rendered SVG.
  *
  * Dependency graph: imports state.ts and domHelpers.ts only (see state.ts header for the full graph).
+ *
+ * marked/mermaid are UMD globals (see src/types.d.ts) loaded via <script> in
+ * index.html, not npm imports - see that file's header for why.
  */
-import { marked } from 'marked';
-import mermaid from 'mermaid';
 import type { StateManager, ViewMode } from './state';
 import { escapeAttr, normalizeRelativePath, resolveAssetUrl } from './domHelpers';
 
@@ -94,12 +95,12 @@ export class RenderingEngine {
 
     marked.use({
       renderer: {
-        image: (href, title, text): string => {
+        image: (href: string, title: string | null, text: string): string => {
           const src = resolveAssetUrl(href, currentPath());
           const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
           return `<img src="${escapeAttr(src)}" data-md-src="${escapeAttr(href)}" alt="${escapeAttr(text || '')}"${titleAttr} loading="lazy">`;
         },
-        link: (href, title, text): string => {
+        link: (href: string, title: string | null | undefined, text: string): string => {
           const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
           const mdHrefAttr = ` data-md-href="${escapeAttr(href)}"`;
 

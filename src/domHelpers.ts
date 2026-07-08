@@ -6,8 +6,10 @@
  * DOM/state context (content container, current path, view mode, expanded
  * paths) these functions need, so this module never reaches for globals of
  * its own.
+ *
+ * TurndownService is a UMD global (see src/types.d.ts) loaded via <script> in
+ * index.html, not an npm import - see that file's header for why.
  */
-import { TurndownService } from 'turndown';
 
 /** Matches external links, mailto:, data:, and fragment-only hrefs that should never be resolved to a local asset path. */
 function isExternalOrSpecialHref(href: string | null | undefined): boolean {
