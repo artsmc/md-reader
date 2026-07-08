@@ -375,6 +375,15 @@ the same `close()` method the toolbar toggle already calls. Small, isolated
 addition — no new state, no new behavior, just a second entry point to
 existing functionality.
 
+**Implementation note (checked the real current code,
+`src/chatManager.ts`):** `close()` is already a public method (line 96,
+`this._panelEl.classList.add('hidden')`) and `init()` (line 36) builds the
+panel's DOM by appending `this._messagesEl` then the input form to
+`this._panelEl`. Add a small header row as the FIRST child appended in
+`init()` (before `_messagesEl`), containing a title/label and a close
+button whose click handler is simply `() => this.close()` — no new public
+API needed, this reuses the exact method the toolbar toggle already calls.
+
 ### 2. Outline toggle icon reads as a generic menu, not "outline"
 
 Current icon is `≡` (three equal-length horizontal lines) — the universal
