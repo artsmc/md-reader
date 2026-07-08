@@ -1,0 +1,115 @@
+/**
+ * fileManager.ts - File I/O and tab management.
+ *
+ * Extracted from public/app.js (lines 476-567). Owns the tab content cache
+ * and per-tab scroll positions, and syncs open tabs / current file into
+ * StateManager. DOM rendering and scroll restoration remain the caller's
+ * responsibility - this module never touches the DOM.
+ */
+import { StateManager } from './state';
+
+/** A single fetched file's content and load time (see FRS FileHandle). */
+export interface FileHandle {
+  path: string;
+  content: string | null;
+  loadedAt: number;
+}
+
+/** Owns file content caching, per-tab scroll positions, and open-tab state. */
+export class FileManager {
+  private readonly tabContentCache = new Map<string, string | null>();
+  private readonly tabScrollPositions = new Map<string, number>();
+
+  constructor(private readonly stateManager: StateManager) {}
+
+  /**
+   * Opens `path`: saves the previously active tab's scroll position (if
+   * supplied), fetches+caches its content when not already cached, adds it
+   * to `openTabs` if new, and updates `currentPath`/`currentRaw` in state.
+   * Returns the resolved content, or null if the file was never loaded or
+   * failed to load.
+   */
+  async openFile(path: string, previousScrollTop = 0): Promise<string | null> {
+    const { currentPath, openTabs } = this.stateManager.getState();
+    if (currentPath && currentPath !== path) {
+      this.tabScrollPositions.set(currentPath, previousScrollTop);
+    }
+
+    const content = await this.fetchAndCache(path);
+    const nextTabs = openTabs.includes(path) ? openTabs : [...openTabs, path];
+
+    this.stateManager.setState({
+      openTabs: nextTabs,
+      currentPath: path,
+      currentRaw: content,
+    });
+
+    return content;
+  }
+
+  /**
+   * Closes the tab for `path`: purges its cache entry and scroll position,
+   * and removes it from `openTabs`. If it was the active tab, falls back to
+   * a neighboring tab (or null if none remain); the caller is responsible
+   * for rendering whatever `currentPath` becomes.
+   */
+  closeTab(path: string): void {
+    const { openTabs, currentPath } = this.stateManager.getState();
+    const idx = openTabs.indexOf(path);
+    if (idx === -1) return;
+
+    const nextTabs = openTabs.filter((tab) => tab !== path);
+    this.tabContentCache.delete(path);
+    this.tabScrollPositions.delete(path);
+
+    if (currentPath !== path) {
+      this.stateManager.setState({ openTabs: nextTabs });
+      return;
+    }
+
+    const fallback = nextTabs[Math.min(idx, nextTabs.length - 1)] ?? null;
+    this.stateManager.setState({
+      openTabs: nextTabs,
+      currentPath: fallback,
+      currentRaw: fallback ? this.getContent(fallback) : null,
+    });
+  }
+
+  /** Returns cached content for `path`, or null if never loaded / load failed. */
+  getContent(path: string): string | null {
+    return this.tabContentCache.get(path) ?? null;
+  }
+
+  /** Returns the current list of open tab paths. */
+  getAllTabs(): string[] {
+    return this.stateManager.getState().openTabs;
+  }
+
+  /** Returns the saved scroll position for `path`, defaulting to 0. */
+  getScrollPosition(path: string): number {
+    return this.tabScrollPositions.get(path) ?? 0;
+  }
+
+  /**
+   * Returns cached content for `path`, fetching from `/api/file` and caching
+   * the result on a miss. Any fetch/parse failure (bad status or network
+   * error) is swallowed and cached as null so callers can render a
+   * "could not load" state instead of throwing.
+   */
+  private async fetchAndCache(path: string): Promise<string | null> {
+    if (this.tabContentCache.has(path)) {
+      return this.getContent(path);
+    }
+
+    let content: string | null;
+    try {
+      const res = await fetch('/api/file?path=' + encodeURIComponent(path));
+      content = res.ok ? ((await res.json()) as { content: string }).content : null;
+    } catch {
+      content = null;
+    }
+
+    this.tabContentCache.set(path, content);
+    return content;
+  }
+}
