@@ -751,13 +751,20 @@ lightboxEl.addEventListener('click', (e) => {
 
 /**
  * Splits raw markdown into slide sections on lines that are exactly `---`
- * on their own line - except when those delimiters are YAML frontmatter's
- * opening/closing markers. Mirrors Marp's own disambiguation rule: the
- * first `---` is a frontmatter delimiter only if it is the file's very
- * first line AND a matching closing `---` appears later in the document;
- * every other bare `---` is a slide break. A document with zero bare `---`
- * lines (frontmatter aside) yields a single slide containing the whole
- * text - never an error/empty result.
+ * on their own line AND have a blank line (or the start/end of the file) on
+ * BOTH sides - except when those delimiters are YAML frontmatter's
+ * opening/closing markers. The blank-line requirement is what mirrors
+ * Marp's own disambiguation rule and is load-bearing, not cosmetic: without
+ * it, a Markdown setext H2 heading (`Heading\n---`, whose `---` sits
+ * directly under the heading text with no blank line between them) would be
+ * misread as a slide break, splitting the heading away from its own
+ * content AND stripping the very `---` that makes it render as a heading at
+ * all (it would fall back to a plain paragraph). The first `---` is a
+ * frontmatter delimiter only if it is the file's very first line AND a
+ * matching closing `---` appears later in the document; every other
+ * blank-line-bounded bare `---` is a slide break. A document with zero
+ * slide-break lines (frontmatter/setext headings aside) yields a single
+ * slide containing the whole text - never an error/empty result.
  */
 function splitIntoSlides(raw: string): string[] {
   const lines = raw.split('\n');
@@ -772,14 +779,19 @@ function splitIntoSlides(raw: string): string[] {
     }
   }
 
+  // Treats the file's start/end as an implicit blank line, so a delimiter
+  // flush against either edge of the document still counts as bounded.
+  const isBlank = (i: number): boolean => i < 0 || i >= lines.length || lines[i].trim() === '';
+
   const slides: string[] = [];
   let current: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const isBareDelimiter = lines[i].trim() === '---';
     const isFrontmatterDelimiter =
       frontmatterEndIndex !== -1 && (i === 0 || i === frontmatterEndIndex);
+    const isSlideBreak =
+      !isFrontmatterDelimiter && lines[i].trim() === '---' && isBlank(i - 1) && isBlank(i + 1);
 
-    if (isBareDelimiter && !isFrontmatterDelimiter) {
+    if (isSlideBreak) {
       slides.push(current.join('\n'));
       current = [];
     } else {
@@ -787,6 +799,14 @@ function splitIntoSlides(raw: string): string[] {
     }
   }
   slides.push(current.join('\n'));
+
+  // A delimiter flush against the start/end of the file (treated as
+  // "bounded" above) produces a purely-blank leading/trailing slide rather
+  // than real content - drop those artifacts, but never past a single
+  // element, so a genuinely empty file still yields exactly one (empty)
+  // slide per this function's "never an empty result" contract.
+  while (slides.length > 1 && slides[0].trim() === '') slides.shift();
+  while (slides.length > 1 && slides[slides.length - 1].trim() === '') slides.pop();
 
   return slides;
 }
@@ -875,7 +895,29 @@ function openHtmlPresentation(path: string): void {
   lightboxCanvasEl.replaceChildren();
   const note = htmlViewer.buildPresentationNote();
   lightboxCanvasEl.appendChild(note);
-  htmlViewer.renderForPresentation(path, lightboxCanvasEl);
+  const iframe = htmlViewer.renderForPresentation(path, lightboxCanvasEl);
+
+  // Real decks (reveal.js/Marp) commonly focus their own container on load
+  // to capture arrow-key navigation - once that happens, keydown events
+  // fire against the IFRAME'S OWN document, which never bubbles to this
+  // page's document-level Escape chain (frame boundaries block event
+  // propagation regardless of capture/bubble phase). `allow-same-origin`
+  // (see htmlViewer.ts) makes `contentDocument` reachable, so mirror just
+  // the Escape case here rather than leaving presentation un-exitable via
+  // keyboard whenever the deck's content has focus. No explicit teardown
+  // needed - this listener dies with the iframe itself, which
+  // `lightboxCanvasEl.replaceChildren()` (here and in `exitPresentation()`)
+  // always discards before the next presentation starts.
+  iframe.addEventListener('load', () => {
+    try {
+      iframe.contentDocument?.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') exitPresentation();
+      });
+    } catch {
+      // Cross-origin or otherwise inaccessible - the visible "Close" button
+      // in the lightbox toolbar remains available as a mouse fallback.
+    }
+  });
 
   presentationControlsEl.classList.add('hidden');
 }
