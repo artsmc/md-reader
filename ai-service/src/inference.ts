@@ -13,6 +13,3 @@ const getLitellm = () =>
  * Model routing (TR §4): 'cheap' → claude-3-haiku; 'smart' → claude-4.5-sonnet.
  */
 export const inferenceModel = (model: string) => getLitellm()(model);
-
-/** Embedding model — titan-embed-text-v2 (1024-dim unit vectors). */
-export const embeddingModel = () => getLitellm().embeddingModel('titan-embed-text-v2');
