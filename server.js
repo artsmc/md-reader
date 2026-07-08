@@ -2,7 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 
-const ROOT_DIR = path.resolve(process.env.MD_READER_ROOT || '/home/artsmc/applications');
+let ROOT_DIR = path.resolve(process.env.MD_READER_ROOT || '/home/artsmc/applications');
 const PORT = parseInt(process.env.MD_READER_PORT || '4400', 10);
 const HOST = process.env.MD_READER_HOST || '127.0.0.1';
 
@@ -18,6 +18,8 @@ const ASSET_EXTENSIONS = new Set([
 ]);
 
 const app = express();
+
+app.use(express.json());
 
 app.use('/vendor/mermaid', express.static(path.join(__dirname, 'node_modules/mermaid/dist')));
 app.use('/vendor/svg-pan-zoom', express.static(path.join(__dirname, 'node_modules/svg-pan-zoom/dist')));
@@ -75,6 +77,10 @@ function buildTree(dirAbs) {
   files.sort((a, b) => a.name.localeCompare(b.name));
   return [...dirs, ...files];
 }
+
+app.get('/api/root', (req, res) => {
+  res.json({ root: ROOT_DIR });
+});
 
 app.get('/api/tree', (req, res) => {
   res.json({ root: ROOT_DIR, tree: buildTree(ROOT_DIR) });
