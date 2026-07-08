@@ -82,6 +82,25 @@ app.get('/api/root', (req, res) => {
   res.json({ root: ROOT_DIR });
 });
 
+app.post('/api/root', (req, res) => {
+  const raw = req.body && req.body.path;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return res.status(400).json({ error: 'invalid_path' });
+  }
+  const resolved = path.resolve(raw.trim());
+  let stat;
+  try {
+    stat = fs.statSync(resolved);
+  } catch {
+    return res.status(400).json({ error: 'not_found' });
+  }
+  if (!stat.isDirectory()) {
+    return res.status(400).json({ error: 'not_a_directory' });
+  }
+  ROOT_DIR = resolved;
+  res.json({ root: ROOT_DIR });
+});
+
 app.get('/api/tree', (req, res) => {
   res.json({ root: ROOT_DIR, tree: buildTree(ROOT_DIR) });
 });
