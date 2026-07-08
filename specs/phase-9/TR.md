@@ -1,3 +1,9 @@
+> **Retrieval implementation superseded by Phase 13.**
+> §5 (corpus.ts), the embed step in §6, and the Chunk type in §5 are replaced.
+> §3 (Mastra Agent API), §4 (LiteLLM wiring), §7 (server.js proxy), §8 (generation
+> counter), §9 (ChatManager), and §10 (error handling shape) remain current.
+> See `specs/phase-13/TR.md`.
+
 # TR — Ask-Your-Docs AI Panel (md-reader Phase 9)
 
 ## Feature ID: ask-your-docs | Date: 2026-07-08

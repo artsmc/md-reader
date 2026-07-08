@@ -1,3 +1,9 @@
+> **Superseded by Phase 13:** The embedding-based retrieval architecture this document
+> assumes (detailed in the former `TR.md` §5, "Embedding and In-Memory Vector Store")
+> is replaced by tree-search retrieval — see `specs/phase-13/`. The user stories,
+> acceptance criteria for the chat panel UI, and model routing (cheap/smart) described
+> here remain current.
+
 # FRD — Ask-Your-Docs AI Panel (md-reader Phase 9)
 
 ## Feature ID: ask-your-docs | Date: 2026-07-08
