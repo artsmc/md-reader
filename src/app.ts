@@ -528,8 +528,11 @@ function updateOutline(): void {
   outlineManager.render(outlineManager.buildOutline(contentEl));
 }
 
-function wireMermaidLightbox(root: HTMLElement): void {
-  root.querySelectorAll<HTMLElement>('.mermaid-wrap').forEach((wrap) => {
+// Generalized beyond its original mermaid-only name/selector so Graphviz's `.graphviz-wrap`
+// (same click-to-zoom shape: a wrap div containing a rendered <svg>) can reuse the identical
+// lightbox wiring rather than duplicating this loop for a second diagram engine.
+function wireDiagramLightbox(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('.mermaid-wrap, .graphviz-wrap').forEach((wrap) => {
     wrap.addEventListener('click', () => {
       const svg = wrap.querySelector('svg');
       if (svg) openLightbox(svg);
@@ -594,7 +597,8 @@ async function renderActiveFile(): Promise<void> {
   // Raw mode - see updateOutline's doc comment).
   updateOutline();
   await renderingEngine.runMermaid(rendered);
-  wireMermaidLightbox(rendered);
+  await renderingEngine.runGraphviz(rendered);
+  wireDiagramLightbox(rendered);
 
   if (currentPath) mainEl.scrollTop = fileManager.getScrollPosition(currentPath);
 }
@@ -666,7 +670,7 @@ toolbarPathEl.addEventListener('click', () => {
   activeLabel?.scrollIntoView({ block: 'center' });
 });
 
-// --- View mode toggle (mermaid must be re-run/re-wired after a raw->rendered switch) --------
+// --- View mode toggle (diagrams must be re-run/re-wired after a raw->rendered switch) --------
 
 viewModeManager.init();
 
@@ -674,12 +678,14 @@ function afterModeChange(): void {
   // ViewModeManager has already swapped contentEl's children by the time
   // this runs (registered after its own click handler on the same
   // buttons) - rebuild/clear the outline from that fresh content before
-  // doing anything mermaid-specific.
+  // doing anything diagram-specific.
   updateOutline();
 
   const { viewMode, currentRaw } = state.getState();
   if (viewMode !== 'rendered' || currentRaw === null) return;
-  void renderingEngine.runMermaid(contentEl).then(() => wireMermaidLightbox(contentEl));
+  void Promise.all([renderingEngine.runMermaid(contentEl), renderingEngine.runGraphviz(contentEl)]).then(() =>
+    wireDiagramLightbox(contentEl),
+  );
 }
 
 requireEl('mode-rendered').addEventListener('click', afterModeChange);
@@ -876,6 +882,7 @@ function renderPresentationSlide(): void {
   const rendered = renderingEngine.render(slideMarkdown, 'rendered');
   lightboxCanvasEl.appendChild(rendered);
   void renderingEngine.runMermaid(rendered);
+  void renderingEngine.runGraphviz(rendered);
 
   presentationCounterEl.textContent = `${presentationIndex + 1} / ${presentationSlides.length}`;
   presentationPrevBtn.disabled = presentationIndex === 0;

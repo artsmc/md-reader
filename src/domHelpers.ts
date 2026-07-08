@@ -92,6 +92,14 @@ turndownService.addRule('mermaidSource', {
   },
 });
 
+turndownService.addRule('graphvizSource', {
+  filter: (node: HTMLElement): boolean => node.nodeType === 1 && node.classList.contains('graphviz-wrap'),
+  replacement: (_content: string, node: HTMLElement): string => {
+    const source = node.getAttribute('data-graphviz-source') || '';
+    return `\n\`\`\`dot\n${source}\n\`\`\`\n`;
+  },
+});
+
 /**
  * Reads the current window selection and returns it as markdown. In raw mode
  * the selected text already IS markdown; in rendered mode the selected DOM

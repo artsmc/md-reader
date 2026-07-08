@@ -484,7 +484,8 @@ html, body {
   padding: 6px 10px;
 }
 
-.mermaid-wrap {
+.mermaid-wrap,
+.graphviz-wrap {
   position: relative;
   background: #16171a;
   border: 1px solid var(--border);
@@ -495,11 +496,13 @@ html, body {
   text-align: center;
 }
 
-.mermaid-wrap svg {
+.mermaid-wrap svg,
+.graphviz-wrap svg {
   max-width: 100%;
 }
 
-.mermaid-wrap .zoom-hint {
+.mermaid-wrap .zoom-hint,
+.graphviz-wrap .zoom-hint {
   position: absolute;
   top: 6px;
   right: 8px;
