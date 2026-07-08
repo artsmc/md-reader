@@ -859,3 +859,48 @@ html, body {
   background: rgba(90, 169, 230, 0.15);
   color: var(--accent);
 }
+
+/* Cross-root search toggle (Task 3 — Phase 4) */
+.search-scope-toggle {
+  display: flex;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  margin: 4px 10px 6px;
+}
+
+.search-scope-btn {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.search-scope-btn.is-active {
+  background: var(--accent);
+  color: #0c1a24;
+}
+
+.search-scope-btn:hover:not(.is-active) {
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+}
+
+/* Per-root result group headers — mirrors .dir-suggestion-group */
+.content-matches-group {
+  font-size: 10px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 8px 6px 2px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
