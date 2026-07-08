@@ -23,7 +23,13 @@ app.use('/vendor/mermaid', express.static(path.join(__dirname, 'node_modules/mer
 app.use('/vendor/svg-pan-zoom', express.static(path.join(__dirname, 'node_modules/svg-pan-zoom/dist')));
 app.use('/vendor/marked', express.static(path.join(__dirname, 'node_modules/marked/lib')));
 app.use('/vendor/turndown', express.static(path.join(__dirname, 'node_modules/turndown/dist')));
-app.use(express.static(path.join(__dirname, 'public')));
+
+// Never routed through Vite (it's referenced only via a runtime string in
+// src/app.ts, invisible to Vite's static module-graph analysis) - served
+// directly from source so a cache-version bump takes effect immediately.
+app.get('/sw.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'sw.js'));
+});
 
 function resolveSafe(relPath) {
   const resolved = path.resolve(ROOT_DIR, relPath || '.');
@@ -156,6 +162,36 @@ app.get('/assets/*', (req, res) => {
   });
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`md-reader serving ${ROOT_DIR} at http://${HOST}:${PORT}`);
-});
+// Vite runs as Express middleware (middlewareMode) rather than its own HTTP
+// server: this Express process already owns port 4400 (/api/*, /vendor/*,
+// /assets/*, /sw.js), and Vite fills in everything else - transforming
+// index.html + /src/app.ts on the fly and serving public/'s other static
+// files (style.css, manifest, icons) as publicDir passthrough - with full HMR.
+async function start() {
+  const { createServer } = await import('vite');
+  const vite = await createServer({
+    configFile: path.join(__dirname, 'vite.config.ts'),
+    server: { middlewareMode: true },
+    appType: 'custom',
+  });
+  app.use(vite.middlewares);
+
+  // appType: 'custom' means Vite's HTML fallback (serving + transforming
+  // index.html for "/") is our job, not Vite's - transformIndexHtml injects
+  // the HMR client and rewrites the /src/app.ts entry to a servable URL.
+  app.use(async (req, res, next) => {
+    try {
+      const raw = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+      const html = await vite.transformIndexHtml(req.originalUrl, raw);
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.listen(PORT, HOST, () => {
+    console.log(`md-reader serving ${ROOT_DIR} at http://${HOST}:${PORT}`);
+  });
+}
+
+start();

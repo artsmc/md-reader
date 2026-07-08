@@ -74,6 +74,35 @@ const copyPopover = new CopyPopoverManager(state, {
   scrollEl: mainEl,
 });
 
+// Seed FileManager's in-memory scroll map from whatever was persisted last
+// session, so getScrollPosition() has something to return before any tab
+// switch in *this* session would otherwise populate it.
+for (const [path, top] of Object.entries(state.getState().scrollPositions)) {
+  fileManager.setScrollPosition(path, top);
+}
+
+/** Syncs FileManager's live scroll positions into state, then writes everything to localStorage. */
+function persistState(): void {
+  state.setState({ scrollPositions: fileManager.getAllScrollPositions() });
+  state.persist();
+}
+
+// Keeps the active tab's scroll position current even if the user reloads
+// without switching tabs first (openFile only captures the *previous*
+// tab's position, not continuous updates to the active one).
+let scrollPersistTimer: ReturnType<typeof setTimeout> | null = null;
+mainEl.addEventListener(
+  'scroll',
+  () => {
+    const { currentPath } = state.getState();
+    if (!currentPath) return;
+    fileManager.setScrollPosition(currentPath, mainEl.scrollTop);
+    if (scrollPersistTimer) clearTimeout(scrollPersistTimer);
+    scrollPersistTimer = setTimeout(persistState, 300);
+  },
+  { passive: true },
+);
+
 let lastTreeJson: TreeResponse | null = null;
 
 // --- Tree rendering & folder visibility -------------------------------------------------
@@ -102,7 +131,7 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
         const collapsed = childrenWrap.classList.toggle('collapsed');
         if (collapsed) expandedPaths.delete(node.path);
         else expandedPaths.add(node.path);
-        state.persist();
+        persistState();
       });
 
       wrap.appendChild(label);
@@ -161,7 +190,7 @@ function renderFolderFilterPanel(): void {
     checkbox.addEventListener('change', () => {
       if (checkbox.checked) hiddenFolders.delete(node.path);
       else hiddenFolders.add(node.path);
-      state.persist();
+      persistState();
       applyTreeFilters();
       reapplySearchAndActive();
     });
@@ -219,7 +248,7 @@ document.addEventListener('click', (e) => {
 
 requireEl('filter-select-all').addEventListener('click', () => {
   state.getState().hiddenFolders.clear();
-  state.persist();
+  persistState();
   applyTreeFilters();
   reapplySearchAndActive();
   renderFolderFilterPanel();
@@ -231,7 +260,7 @@ requireEl('filter-select-none').addEventListener('click', () => {
   for (const node of lastTreeJson.tree) {
     if (node.type === 'dir') hiddenFolders.add(node.path);
   }
-  state.persist();
+  persistState();
   applyTreeFilters();
   reapplySearchAndActive();
   renderFolderFilterPanel();
@@ -295,7 +324,7 @@ function closeTab(path: string): void {
   }
 
   renderTabs();
-  state.persist();
+  persistState();
 }
 
 // --- File open / render --------------------------------------------------------------------
@@ -342,7 +371,7 @@ async function openFile(path: string): Promise<void> {
     setActiveLabel(currentPath);
   }
   renderTabs();
-  state.persist();
+  persistState();
 
   await renderActiveFile();
 }
@@ -374,7 +403,7 @@ toolbarPathEl.addEventListener('click', () => {
   const { currentPath, expandedPaths } = state.getState();
   if (!currentPath) return;
   expandAncestors(currentPath, expandedPaths);
-  state.persist();
+  persistState();
   const activeLabel = document.querySelector<HTMLElement>('.tree-label.active');
   activeLabel?.scrollIntoView({ block: 'center' });
 });
@@ -446,7 +475,7 @@ searchEl.addEventListener('input', () => {
   const raw = searchEl.value;
   searchManager.filterTree(raw);
   state.setState({ search: raw });
-  state.persist();
+  persistState();
   searchManager.scheduleContentSearch(raw);
 });
 

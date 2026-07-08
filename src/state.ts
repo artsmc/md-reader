@@ -32,6 +32,8 @@ export interface AppState {
   hiddenFolders: Set<string>;
   openTabs: string[];
   search: string;
+  /** Per-tab scroll offsets, keyed by path - mirrors FileManager's in-memory map (see fileManager.ts). */
+  scrollPositions: Record<string, number>;
 }
 
 /** Shape written to / read from localStorage (Sets become arrays). */
@@ -42,6 +44,7 @@ export interface PersistedState {
   currentPath?: string | null;
   viewMode?: ViewMode;
   search?: string;
+  scrollPositions?: Record<string, number>;
 }
 
 /** Partial update accepted by `StateManager.setState`. */
@@ -56,6 +59,7 @@ function createDefaultState(): AppState {
     hiddenFolders: new Set<string>(),
     openTabs: [],
     search: '',
+    scrollPositions: {},
   };
 }
 
@@ -90,6 +94,7 @@ export class StateManager {
       hiddenFolders: new Set(persisted.hiddenFolders ?? []),
       openTabs: Array.isArray(persisted.openTabs) ? [...persisted.openTabs] : [],
       search: persisted.search ?? '',
+      scrollPositions: { ...persisted.scrollPositions },
     };
 
     return this.state;
@@ -109,6 +114,7 @@ export class StateManager {
         currentPath: this.state.currentPath,
         viewMode: this.state.viewMode,
         search: this.state.search,
+        scrollPositions: this.state.scrollPositions,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {

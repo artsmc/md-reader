@@ -92,6 +92,16 @@ export class FileManager {
     return this.tabScrollPositions.get(path) ?? 0;
   }
 
+  /** Records `top` as the current scroll position for `path` (e.g. from a live scroll listener, not just on tab switch). */
+  setScrollPosition(path: string, top: number): void {
+    this.tabScrollPositions.set(path, top);
+  }
+
+  /** Returns every known scroll position, keyed by path - for persisting across reloads (see state.ts's scrollPositions). */
+  getAllScrollPositions(): Record<string, number> {
+    return Object.fromEntries(this.tabScrollPositions);
+  }
+
   /**
    * Returns cached content for `path`, fetching from `/api/file` and caching
    * the result on a miss. Any fetch/parse failure (bad status or network
