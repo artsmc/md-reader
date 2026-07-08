@@ -300,6 +300,60 @@ DOM structure the CSS above assumes). No new files, no backend changes.
 **Explicit non-goal:** this phase does not touch the sidebar, tabs, or any
 panel content — toolbar row only.
 
+### Added scope: Mermaid lightbox off-center/clipping bug (user-flagged,
+### pre-existing — not something Phases 4-9 introduced)
+
+User showed two screenshots: a Mermaid diagram opens off-center in the
+`#lightbox` zoom overlay (empty space on one side), and after
+zooming/panning the diagram clips at the canvas edge with node labels cut
+off mid-word.
+
+**Root cause (found by reading the current code, `src/app.ts`'s
+`openLightbox()`):**
+
+```javascript
+lightboxEl.classList.add('open');   // makes the lightbox visible
+
+panZoomInstance = svgPanZoom(clone, { fit: true, center: true, ... });
+                                     // measures the container SYNCHRONOUSLY,
+                                     // same tick as the line above
+```
+
+`svg-pan-zoom`'s `fit`/`center` options compute their initial transform
+from the container's live layout box at construction time. Toggling a CSS
+class that changes `display` does not guarantee the browser has completed
+layout before the very next synchronous line of JS runs — `svgPanZoom()`
+can measure stale (pre-visibility, possibly zero-size) dimensions, producing
+a wrong initial fit/center calculation. Every subsequent zoom/pan then
+computes relative to that wrong baseline, compounding into the observed
+clipping.
+
+**Fix:** defer the `svgPanZoom()` initialization to the next animation
+frame (`requestAnimationFrame`), so it measures only after the browser has
+laid out and painted the now-visible lightbox:
+
+```javascript
+lightboxEl.classList.add('open');
+panZoomInstance?.destroy();
+panZoomInstance = null;
+requestAnimationFrame(() => {
+  panZoomInstance = svgPanZoom(clone, { fit: true, center: true, /* ... */ });
+});
+```
+
+This is a plausible, well-understood root cause (a common "measure right
+after a display toggle" class of bug) based on reading the code, but
+**verify empirically after implementing** — open a diagram, confirm it's
+centered on first open (not just after a manual re-center), then zoom in
+and pan to the edges and confirm no clipping, across at least two different
+diagrams of different aspect ratios.
+
+**Relevance to Phase 7:** presentation mode (Phase 7) reuses this exact
+`#lightbox` chrome — if Phase 7 lands first and its own diagrams show the
+same symptom, this fix should resolve both consumers, since they share the
+same `openLightbox()`/`panZoomInstance` code path. Confirm both call sites
+during Phase 10 verification, not just the original Mermaid-zoom path.
+
 ---
 
 ## Gate criteria (every phase)
