@@ -5,7 +5,14 @@
   "description": "Local markdown browser for /home/artsmc/applications with Mermaid diagram rendering",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit --strict",
+    "type-check:watch": "tsc --noEmit --strict --watch",
+    "lint": "oxlint src",
+    "format": "oxfmt --write"
   },
   "dependencies": {
     "express": "^4.19.2",
