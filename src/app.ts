@@ -53,6 +53,14 @@ const placeholderEl = requireEl('placeholder');
 const tabbarEl = requireEl('tabbar');
 const toolbarEl = requireEl('toolbar');
 const toolbarPathEl = requireEl('toolbar-path');
+// Phase 10: the two grouped containers on the toolbar's right side (view
+// controls vs. action controls, separated by a divider in index.html). Every
+// toolbar control created dynamically below (outline-toggle, present-btn,
+// chat-toggle) is appended into one of these instead of directly into
+// toolbarEl, so the DOM stays grouped no matter what order those controls
+// happen to get created in during init - see specs/overnight-plan.md Phase 10.
+const toolbarViewClusterEl = requireEl('toolbar-view-cluster');
+const toolbarActionClusterEl = requireEl('toolbar-action-cluster');
 const contentMatchesEl = requireEl('content-matches');
 const folderFilterListEl = requireEl('folder-filter-list');
 const folderFilterPanelEl = requireEl('folder-filter-panel');
@@ -86,7 +94,7 @@ chatToggleBtn.id = 'chat-toggle';
 chatToggleBtn.className = 'icon-btn';
 chatToggleBtn.title = 'Ask your docs';
 chatToggleBtn.textContent = '\u{1F4AC}';
-toolbarEl.appendChild(chatToggleBtn);
+toolbarActionClusterEl.appendChild(chatToggleBtn);
 const chat = new ChatManager(requireEl('chat-panel'), chatToggleBtn);
 
 const state = new StateManager();
@@ -407,7 +415,7 @@ outlineToggleBtn.id = 'outline-toggle';
 outlineToggleBtn.className = 'icon-btn';
 outlineToggleBtn.title = 'Show/hide outline';
 outlineToggleBtn.textContent = '≡';
-toolbarEl.appendChild(outlineToggleBtn);
+toolbarViewClusterEl.appendChild(outlineToggleBtn);
 
 outlineToggleBtn.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -843,7 +851,7 @@ presentBtn.id = 'present-btn';
 presentBtn.className = 'hidden';
 presentBtn.title = 'Present as full-screen slides';
 presentBtn.textContent = '▶ Present';
-toolbarEl.appendChild(presentBtn);
+toolbarActionClusterEl.appendChild(presentBtn);
 
 /** Shows/hides the Present button based on the active tab's file type and load state. */
 function updatePresentButtonVisibility(): void {

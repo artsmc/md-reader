@@ -41,10 +41,21 @@
     <div id="tabbar" class="hidden"></div>
     <div id="toolbar" class="hidden">
       <span id="toolbar-path"></span>
-      <div class="view-toggle">
-        <button id="mode-rendered" class="active">Visual</button>
-        <button id="mode-raw">Raw</button>
+      <!-- Phase 10: right side is grouped into a "view" cluster (how you
+           look at/navigate the file) and an "action" cluster (things you do
+           with the file), separated by a divider - see specs/overnight-plan.md
+           Phase 10. outline-toggle/present-btn/chat-toggle are created
+           dynamically in app.ts and appended into these containers rather
+           than directly into #toolbar, so DOM structure stays grouped
+           regardless of the order those controls happen to get created in. -->
+      <div id="toolbar-view-cluster">
+        <div class="view-toggle">
+          <button id="mode-rendered" class="active">Visual</button>
+          <button id="mode-raw">Raw</button>
+        </div>
       </div>
+      <div id="toolbar-divider"></div>
+      <div id="toolbar-action-cluster"></div>
     </div>
     <div id="placeholder">Select a markdown file from the sidebar.</div>
     <div id="content" style="display:none"></div>
