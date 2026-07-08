@@ -1067,6 +1067,75 @@ html, body {
   outline-offset: 2px;
 }
 
+/* ── Hamburger Menu (Phase 14) ──────────────────────────────────────── */
+
+.hamburger-menu-btn {
+  /* sizing inherited from .icon-btn — add only what's missing, don't duplicate .icon-btn's rules */
+}
+
+.hamburger-menu-dropdown {
+  position: absolute;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  z-index: 200;
+  min-width: 180px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.35);
+}
+
+.hamburger-menu-dropdown.hidden {
+  display: none;
+}
+
+.hamburger-menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.hamburger-menu-item:hover {
+  background: var(--accent);
+}
+
+#sidebar.adhoc-drop-zone-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+
+.adhoc-drop-error {
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 4px 8px;
+  background: rgba(255,80,80,.08);
+  border-radius: 3px;
+  margin: 4px 8px;
+}
+
+.adhoc-drop-error.hidden {
+  display: none;
+}
+
+.tab-remove-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-dim);
+  padding: 0 2px;
+  font-size: 11px;
+  opacity: .6;
+}
+
+.tab-remove-btn:hover {
+  color: #e06060;
+  opacity: 1;
+}
+
 /* ── Present button (injected by app.ts into #toolbar) ──────────────── */
 /*
  * Phase 10: restyled to sit in the same dark-flat button family as every
@@ -1422,6 +1491,65 @@ html, body {
   letter-spacing: 0.06em;
   font-weight: 600;
 }
+
+/* ── Phase 16: markdown rendering inside chat AI bubbles ─────────────────── */
+
+/* Paragraph spacing: remove top margin on first child and bottom on last
+   to avoid double-padding against the bubble's own padding. */
+.chat-msg--ai p { margin: 0 0 0.6em; }
+.chat-msg--ai p:last-child { margin-bottom: 0; }
+
+/* Lists: standard indent; no extra top/bottom margin against the bubble edge. */
+.chat-msg--ai ul,
+.chat-msg--ai ol { margin: 0 0 0.6em 1.25em; padding: 0; }
+.chat-msg--ai li { margin: 0.15em 0; }
+.chat-msg--ai ul:last-child,
+.chat-msg--ai ol:last-child { margin-bottom: 0; }
+
+/* Inline code: slightly lighter dark background distinct from the bubble. */
+.chat-msg--ai code {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0.1em 0.35em;
+  font-size: 0.88em;
+  font-family: monospace;
+}
+
+/* Fenced code blocks: deeper dark inset, full-width, scroll on overflow. */
+.chat-msg--ai pre {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.6em 0.75em;
+  margin: 0 0 0.6em;
+  overflow-x: auto;
+  font-size: 0.85em;
+}
+.chat-msg--ai pre:last-child { margin-bottom: 0; }
+
+/* Inside a <pre>, reset inline-code overrides so the code element is unstyled. */
+.chat-msg--ai pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  border-radius: 0;
+}
+
+/* Headings: compact sizing scaled to the narrow bubble; no top margin when first. */
+.chat-msg--ai h1 { font-size: 1.1em; margin: 0.5em 0 0.35em; }
+.chat-msg--ai h2 { font-size: 1.05em; margin: 0.5em 0 0.3em; }
+.chat-msg--ai h3,
+.chat-msg--ai h4 { font-size: 1em; margin: 0.4em 0 0.25em; }
+.chat-msg--ai h1:first-child,
+.chat-msg--ai h2:first-child,
+.chat-msg--ai h3:first-child,
+.chat-msg--ai h4:first-child { margin-top: 0; }
+
+/* Links: accent color, no underline by default. */
+.chat-msg--ai a { color: var(--accent); text-decoration: none; }
+.chat-msg--ai a:hover { text-decoration: underline; }
 
 /* ── Heading Outline ────────────────────────────────────────────── */
 
