@@ -10,9 +10,9 @@ off-center/clipping in the zoom lightbox) — this became **Phase 10**,
 scheduled last, and the goal was extended to cover it. Task tracker: tasks
 #12-18 (one per phase, 4 through 10).
 
-**Phases 4-7 done** (cross-root search, fuzzy quick-open, heading outline,
-HTML mini-browser + presentation mode). **Phase 8 next**
-(diagram-as-code). This project also now has its own root `CLAUDE.md`
+**Phases 4-8 done** (cross-root search, fuzzy quick-open, heading outline,
+HTML mini-browser + presentation mode, diagram-as-code). **Phase 9 next**
+(ask-your-docs). This project also now has its own root `CLAUDE.md`
 (created during Phase 4, unprompted but accurate — see git history, kept
 up to date each phase since) with an endpoints table, module graph,
 localStorage key ownership table, and CSS conventions; it loads
@@ -215,12 +215,37 @@ and interactively verified as of the end of Phase 3.
      Confirmed via a live screenshot showing all three still rendered, then
      via direct DOM inspection (`class="hidden"` present, but visually
      unchanged) before fixing.
+- **Phase 8 (done):** Diagram-as-code — both Graphviz (`@viz-js/viz`,
+  required) and D2 (`@terrastruct/d2`, scoped as optional given its 59.8MB
+  size and stated webworker requirement) landed, mirroring Mermaid's
+  existing `wrapMermaidFences()`/`runMermaid()` pattern in `rendering.ts`
+  for `code.language-dot`/`code.language-graphviz` and `code.language-d2`
+  fences respectively. **D2 turned out not to need the feared special
+  webworker bundling config at all** — its `dist/browser/index.js` export
+  spins up its own worker internally via `Blob`/`createObjectURL`, so a
+  plain `await import('@terrastruct/d2')` was sufficient; the pre-emptive
+  "stop and document a blocker" permission built into the task spec never
+  had to be used. Both engines are dynamically imported only when their
+  respective fence type is actually found in the document (verified via
+  real network-request inspection: zero diagram-engine requests for a doc
+  with no diagrams, exactly one for a doc that has them), keeping
+  `app.bundle.js` at ~44KB while the diagram engines live in their own
+  multi-MB chunks. Both reuse the shared Mermaid click-to-zoom lightbox and
+  round-trip correctly through copy-as-markdown (new Turndown rules for
+  `data-graphviz-source`/`data-d2-source`, mirroring the existing
+  `data-mermaid-source` rule). **First phase this session where neither the
+  workflow's own verification wave nor my independent follow-up pass found
+  any bugs** — confirmed via live `agent-browser` testing of a doc with all
+  three diagram types plus a doc with none, checking real network requests
+  (not just code-reading) for the lazy-load gating claim specifically,
+  since that class of "measure/gate is claimed correct but isn't" bug had
+  already bitten this session twice (Phase 6, Phase 7).
 
 ## Next Steps
-Phase 8 (diagram-as-code: Graphviz required, D2 optional/stretch) next.
-Then 9 (ask-your-docs), then 10 (toolbar UX polish + Mermaid lightbox
-off-center/clipping fix — see `specs/overnight-plan.md` for full detail on
-both, including the root-cause diagnosis for the lightbox bug written
+Phase 9 (ask-your-docs: Mastra + LiteLLM) next. Then 10 (toolbar UX polish
++ Mermaid lightbox off-center/clipping fix — see `specs/overnight-plan.md`
+for full detail on both, including the root-cause diagnosis for the
+lightbox bug written
 *before* implementation, from reading `openLightbox()`'s code).
 
 ## Blockers
