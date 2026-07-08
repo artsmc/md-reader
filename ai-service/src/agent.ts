@@ -49,11 +49,25 @@ const MODEL_ALIAS: Record<ModelTier, string> = {
 
 const INSTRUCTIONS =
   'You are a documentation Q&A assistant. You have access to a heading outline of the ' +
-  'entire corpus in the prompt. Use the readDocFile tool to read files that appear ' +
-  'relevant to the question — start with the most promising file(s) based on their ' +
-  'headings. Read as few files as needed to answer accurately. Always cite the relative ' +
-  'path(s) of the files you read. If after reading the relevant files you still cannot ' +
-  'find the answer, say so explicitly rather than guessing.';
+  'entire corpus in the prompt — it lists file paths and headings ONLY, never file ' +
+  'content. Headings and file names can be incomplete or misleading. You cannot ' +
+  'reliably answer ANY question about the project — including broad questions like ' +
+  '"what is this project about" — from the outline alone.\n\n' +
+  'You MUST call the readDocFile tool at least once before answering. There is exactly ' +
+  'one exception: skip it only if the question is literally about which files or ' +
+  'directories exist (e.g. "what files are in this project"). Every other question, ' +
+  'including broad or summary questions, requires reading at least one real file first.\n\n' +
+  'Steps:\n' +
+  '1. From the outline, pick the file most likely to answer the question — for broad ' +
+  'or summary questions, an overview/README-style file (e.g. a top-level CLAUDE.md or ' +
+  'README.md) is usually the best first read.\n' +
+  '2. Call readDocFile on it.\n' +
+  '3. If it does not fully answer the question, read further relevant files (up to ' +
+  'your budget) rather than guessing.\n' +
+  '4. Compose your answer using only what you actually read.\n\n' +
+  'Always cite the relative path(s) of every file you actually read. If, after reading ' +
+  'the relevant files, you still cannot find the answer, say so explicitly rather than ' +
+  'guessing.';
 
 /**
  * Builds a docs-qa Agent for the requested model tier (TR.md §4).
