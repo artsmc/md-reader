@@ -1,0 +1,277 @@
+# Overnight Autonomous Build Plan — Phases 4-9
+
+**Authorization:** User granted full autonomy to plan, self-approve, execute,
+test, validate, gate, and commit all six features below without further
+check-in, then went offline. This document is the plan record referenced by
+that authorization — not a request for approval.
+
+**Self-approved.** Proceeding to execution immediately after this document
+is committed.
+
+---
+
+## Sequencing and why
+
+Phases run **strictly sequentially**, not concurrently, because 4, 5, 6, and
+7 all touch `server.js` and/or `src/app.ts`. Concurrent agents editing the
+same file is the one failure mode proven to cause real damage (established
+during Phase 2/3 execution this session) — parallelism is used *within* each
+phase (independent files, e.g. a frontend module + its CSS), never *across*
+phases that share a file.
+
+| # | Feature | Primary files | Risk |
+|---|---|---|---|
+| 4 | Cross-root search | `server.js`, `src/searchManager.ts` | Low |
+| 5 | Fuzzy quick-open palette | `server.js`, new `src/paletteManager.ts` | Low |
+| 6 | Heading outline/TOC | new `src/outlineManager.ts`, `src/rendering.ts` (read) | Low |
+| 7 | HTML mini-browser + presentation | `server.js`, `src/app.ts`, `src/fileManager.ts` | Medium |
+| 8 | Diagram-as-code (D2, Graphviz) | `src/rendering.ts`, `package.json` | Medium |
+| 9 | Ask-your-docs (Mastra + LiteLLM) | new `ai-service/` (isolated), `server.js` (one proxy route) | Highest — new subsystem |
+
+Each phase: spec → self-review → execute (workflow, gated waves) → quality
+gate (lint/tsc/build) → interactive browser validation (`agent-browser`) →
+memory bank update → commit → next phase. A phase that hits a genuine
+blocker gets documented in `memory-bank/activeContext.md` under Blockers and
+the plan moves to the next phase rather than stalling the whole night on one
+item.
+
+---
+
+## Phase 4 — Cross-root search
+
+**Why:** `/api/search` (server.js) is hard-scoped to the single active
+`ROOT_DIR`. The entire Phase 1-3 arc exists because the user switches roots
+constantly; search should follow that, not fight it.
+
+**Backend:** `GET /api/search-multi?q=...&roots=<comma-separated-abs-paths>`.
+Validates each root with the same `fs.statSync` + `isDirectory()` guard
+already used in `/api/nearby-dirs`, skips any that fail silently (don't 400
+the whole request for one bad root), runs the existing `collectMdFiles` +
+substring-match logic per root, tags each result with `root`, merges, caps
+total at `MAX_SEARCH_RESULTS` (50, existing constant) across all roots
+combined (not per-root, to keep response size bounded).
+
+**Frontend:** `searchManager.ts` gets a toggle — "this project" (current
+behavior, default, zero risk of regressing existing single-root search) vs
+"pinned + recent roots" (reads `md-reader-dir-pins` + `md-reader-dir-history`
+from localStorage — the same keys `DirPickerManager` owns; read-only access
+from a second module is fine, this repo already establishes localStorage
+keys as the cross-module contract, not a shared object). Results grouped by
+root with a small root-path header per group, reusing the
+`.dir-suggestion-group` visual language for consistency.
+
+**Explicit non-goals:** no new index/cache layer, no incremental/background
+indexing — this is a live synchronous scan per request exactly like the
+existing single-root search, just fanned out across N roots. If N is large
+this is slower; acceptable for a personal tool with a handful of pinned
+roots.
+
+---
+
+## Phase 5 — Fuzzy quick-open (Ctrl+P)
+
+**Why:** The sidebar tree is for browsing; there's no fast path to a known
+file by name in a deep tree.
+
+**Backend:** `GET /api/all-files` — flattens the current root's tree into
+`{path, name}[]`, reusing `buildTree()`'s existing traversal/skip-list logic
+(refactor the recursive walk into a shared helper if that's cleaner than
+duplicating it — implementer's call, `buildTree()` and this endpoint have
+nearly identical traversal needs).
+
+**Frontend:** new `src/paletteManager.ts`. Fuzzy match: subsequence match
+(every query char must appear in order in the candidate) + a score that
+rewards consecutive-character runs and early matches (the well-known
+fzf-style heuristic — no library needed, ~40 lines). Keyboard shortcut
+`Ctrl+P` / `Cmd+P` (check for conflict with browser's native print dialog —
+must `preventDefault()`). Visually: reuse the `#root-dir-dropdown` /
+`.dir-suggestion` CSS patterns from `dirPicker.ts` rather than inventing new
+styles — this codebase now has an established "suggestion dropdown" visual
+language across two features; a third should match it.
+
+**Explicit non-goals:** current root only (no cross-root quick-open — that's
+what Phase 4's search is for). No fuzzy content search, filenames only.
+
+---
+
+## Phase 6 — Heading outline / TOC
+
+**Why:** Files browsed here are long technical docs (specs, FRDs). No way
+to jump within one.
+
+**Frontend only.** After `RenderingEngine` renders a file into its detached
+`HTMLElement` (rendering.ts), walk `h1`-`h6` elements, build a nested
+outline (a heading's level relative to the previous one determines
+nesting — standard outline-from-headings algorithm). New
+`src/outlineManager.ts` renders this as a collapsible panel (toolbar toggle
+button, consistent with the existing `Show/hide folders` sidebar toggle
+pattern already in `app.ts`). Clicking an entry calls `scrollIntoView` on
+the corresponding heading element in the live rendered DOM.
+
+**Edge case to handle:** Raw mode has no rendered headings (it's source
+text, not DOM) — the outline panel should show a "not available in Raw
+mode" state or just hide itself, not error.
+
+---
+
+## Phase 7 — HTML mini-browser + presentation mode
+
+**Why (user's own idea):** Planning docs export as HTML — reveal.js/Marp
+decks, D3/Observable notebooks, draw.io/Excalidraw exports. They currently
+sit invisible next to the `.md` files this tool already browses.
+
+**Backend:**
+- `buildTree()` (server.js) currently hard-filters to
+  `entry.name.toLowerCase().endsWith('.md')`. Extend to also collect
+  `.html`/`.htm`, tagging each file node with `fileType: 'md' | 'html'`
+  (additive field — existing `'md'`-only consumers of tree data must not
+  break; default/assume `'md'` where the field is absent for safety during
+  rollout, though since client and server ship together here that's a
+  belt-and-suspenders concern more than a real compatibility need).
+- New route to serve raw HTML **by URL, not inline as `srcdoc`** — an
+  iframe's `srcdoc` has no base URL, so relative asset references
+  (`<img src="diagram.png">`) inside the HTML file would break. Serving via
+  a real path (e.g. `GET /raw-html?path=...`, same `resolveSafe()`
+  path-traversal guard as `/api/file`) and pointing the iframe's `src` at
+  that URL lets the browser resolve relative refs against it naturally.
+  Content-Type `text/html`.
+
+**Frontend:**
+- `fileManager.ts` / `app.ts`'s tab model currently assumes every open tab
+  is markdown. Add a `fileType` to the tab's data (from the tree node),
+  branch rendering: `'md'` → existing pipeline, `'html'` → new
+  `htmlViewer.ts` that creates a sandboxed
+  `<iframe sandbox="allow-same-origin" src="/raw-html?path=...">`
+  (no `allow-scripts` by default — HTML can carry arbitrary JS, and this
+  endpoint is intentionally unguarded by the `.md`-only restriction other
+  routes have). Add a visible "Enable scripts (trust this file)" toggle
+  that re-creates the iframe with `allow-scripts` added — off by default,
+  explicit opt-in per file, not persisted across files.
+- **Presentation mode:** works on both native markdown (Marp-style: split
+  the raw markdown on lines that are exactly `---` — careful, this is also
+  YAML frontmatter's delimiter and Markdown's `<hr>` syntax; only treat it
+  as a slide boundary when it appears on its own line with blank lines
+  around it and the file isn't using it for frontmatter at position 0 — the
+  implementer should look at how Marp itself disambiguates this rather than
+  guessing) and HTML files (just point the full-screen view at the same
+  `/raw-html` iframe, full-viewport, since a reveal.js/Marp-exported HTML
+  file already handles its own slide navigation via its embedded JS — this
+  case needs `allow-scripts` on by default since the whole point is running
+  the embedded deck; treat pre-built HTML decks as a case where the "trust
+  this file" bar is implicitly crossed by choosing Present mode, and say so
+  in the UI). Reuse the existing full-screen lightbox overlay chrome
+  (`#lightbox`, already built for Mermaid zoom) rather than building new
+  full-screen scaffolding.
+
+---
+
+## Phase 8 — Diagram-as-code expansion
+
+**Why:** Mermaid is the only diagram-as-code renderer. Planning docs
+commonly also use PlantUML, D2, or Graphviz/dot.
+
+**Decision: D2 and Graphviz, explicitly NOT PlantUML.** PlantUML's standard
+renderers need either a JVM or a network round-trip to a public PlantUML
+server — both wrong for a local, dependency-light, single-user tool reading
+potentially sensitive planning docs (a network call would leak diagram
+source to a third-party server). D2 (`@terrastruct/d2` or equivalent WASM
+build) and Graphviz (`@viz-js/viz`, a WASM port of the real C library) both
+run fully client-side with no network dependency, matching this project's
+existing constraints exactly.
+
+**Implementation:** `rendering.ts` already dispatches on
+`code.language-mermaid` (marked auto-tags fenced code blocks with
+`language-<lang>` from the fence's language annotation — confirmed by
+reading the current file). Add the same pattern for
+`code.language-d2` and `code.language-dot`/`code.language-graphviz`: wrap →
+stash source on a `data-*-source` attribute (mirroring
+`data-mermaid-source`, which the copy-as-markdown Turndown rule already
+knows how to read back) → render to SVG → same click-to-zoom lightbox
+Mermaid already uses.
+
+**New deps:** whatever exact packages implement this (implementer picks
+current, well-maintained WASM builds) — added to `package.json`
+`dependencies`, matching how `mermaid` itself is already a plain dependency
+here, not a special case.
+
+---
+
+## Phase 9 — Ask-your-docs (Mastra + LiteLLM)
+
+**Why:** This entire session has been AI-generated specs (FRD/TR/task-lists
+that cross-reference each other). A built-in Q&A over the currently-open
+root, synthesized from the actual files, turns this from a viewer into a
+docs assistant — the most differentiated of the six features. User's own
+framing: "someday we might ask about specs or the living code to render
+live specs on the fly" — that broader vision is explicitly **out of scope
+tonight**; tonight builds the real Q&A MVP *on* Mastra so that future vision
+has a foundation, without trying to build the whole thing unattended.
+
+**Architecture decision — isolated service, not inline:** Mastra and its
+dependency footprint do not belong in the same `package.json` as a
+deliberately dependency-light markdown reader (see `techContext.md`'s
+constraints). New `ai-service/` directory, its own `package.json`, run as a
+second local process. `server.js` gains exactly one new route,
+`POST /api/ask`, that proxies to `ai-service`'s HTTP endpoint — the core
+reading tool has zero new dependencies and does not break if `ai-service`
+isn't running (the chat panel should degrade to a clear "AI service
+unavailable" state, not break the rest of the app).
+
+**Model/inference:** LiteLLM sandbox at `LITELLM_BASE_URL` (key in
+project-root `.env`, gitignored, already verified reachable — model roster
+includes `titan-embed-text-v2` for embeddings and a cost/capability range
+from `claude-3-haiku`/`gemini-2.5-flash-lite`/`amazon-nova-micro` up to
+`claude-4.5-sonnet`).
+
+**Retrieval — real embeddings, not keyword stuffing:** on first question
+against a root (or on a manual "reindex" action), chunk the root's `.md`
+files, embed chunks via `titan-embed-text-v2` through LiteLLM, keep the
+resulting vectors in memory (this corpus size — a personal tool's markdown
+tree — does not need a vector database; an in-memory cosine-similarity scan
+is fast enough and avoids adding infrastructure). Re-embed on root switch
+(the existing `resetStateForRootChange()` hook in `app.ts` is the natural
+trigger to signal `ai-service` that the corpus changed) or file content
+change (out of scope tonight — static per root-switch is an acceptable MVP
+limit; note it as a known limitation, not a silent bug).
+
+**Model routing:** default to a cheap/fast model
+(`claude-3-haiku`/`gemini-2.5-flash-lite`) for synthesis; this is a Mastra
+agent decision point, not a hardcoded rule — implementer's call on exact
+routing heuristic (e.g. query length, or always-cheap-first with an
+explicit "use a smarter model" toggle in the chat UI, which is simpler to
+build correctly tonight than automatic complexity detection).
+
+**Mastra's role:** one Mastra agent, one tool (`readDocFile` — reads a
+specific file from the current root, path-guarded the same way
+`resolveSafe()` guards everything else touching the filesystem in this
+project) plus the retrieval step feeding relevant chunks into context. This
+is intentionally the smallest possible real Mastra integration — a single
+agent + single tool — not a multi-agent Mastra workflow. That restraint is
+what leaves room for the user's stated future vision (a custom harness for
+live-spec-from-code rendering) to be built as a *second* Mastra agent later,
+rather than this MVP already claiming all the architectural space.
+
+**Frontend:** new chat panel (toggle from the toolbar, consistent with
+existing toggle patterns), simple message list + input, calls
+`POST /api/ask { question, root }`.
+
+**Security note carried into the TR:** `ai-service`'s LiteLLM key must never
+reach the browser — it lives only in `ai-service`'s process environment,
+never serialized into any API response the frontend can read.
+
+---
+
+## Gate criteria (every phase)
+
+1. `npm run lint` (oxlint) exits 0
+2. `npx tsc --noEmit --strict` exits 0
+3. `npm run build` succeeds
+4. Interactive browser validation via `agent-browser` covering that phase's
+   acceptance criteria, screenshotted where visual
+5. No regression in any prior phase's browser-tested behavior (spot-check,
+   not full re-run of every prior phase every time)
+6. `memory-bank/activeContext.md` and `progress.md` updated
+7. Committed to git
+
+A phase does not start until the previous phase has passed all seven gate
+criteria.

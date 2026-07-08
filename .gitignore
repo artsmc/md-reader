@@ -1,1 +1,3 @@
 dist/
+.env
+ai-service/node_modules/
