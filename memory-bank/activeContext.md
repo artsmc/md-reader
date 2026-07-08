@@ -1,19 +1,24 @@
 # Active Context
 
 ## Current Focus
-**Overnight autonomous build in progress (Phases 4-10), self-approved.**
+**Overnight autonomous build in progress (Phases 4-11), self-approved.**
 User granted full autonomy — plan, self-approve, execute, test, validate,
 gate, commit — for six new features, then went offline for the night. Full
 plan: `specs/overnight-plan.md`. Mid-session, user came back briefly with
-live screenshot feedback (toolbar looked uncleaned; Mermaid diagrams
-off-center/clipping in the zoom lightbox) — this became **Phase 10**,
-scheduled last, and the goal was extended to cover it. Task tracker: tasks
-#12-18 (one per phase, 4 through 10).
+live feedback three separate times: toolbar looked uncleaned and Mermaid
+diagrams were off-center/clipping in the zoom lightbox (**Phase 10**);
+then, while Phase 10 was executing, three more small items (chat panel
+close button, outline icon reads as a hamburger menu, and a request to
+replace instant show/hide flashes with real animation via motion.dev) —
+batched into **Phase 11** rather than risked as concurrent edits to the
+same files Phase 10 was still rewriting.
 
-**Phases 4-9 done** (cross-root search, fuzzy quick-open, heading outline,
-HTML mini-browser + presentation mode, diagram-as-code, ask-your-docs AI
-panel). **Phase 10 next** (toolbar UX polish). This project also now has
-its own root `CLAUDE.md`
+**Phases 4-10 done** (cross-root search, fuzzy quick-open, heading
+outline, HTML mini-browser + presentation mode, diagram-as-code,
+ask-your-docs AI panel, toolbar polish + Mermaid lightbox fix). **Phase 11
+in progress** — 2 of 3 items done (chat close button, outline icon);
+Motion animations still pending. This project also now has its own root
+`CLAUDE.md`
 (created during Phase 4, unprompted but accurate — see git history, kept
 up to date each phase since) with an endpoints table, module graph,
 localStorage key ownership table, and CSS conventions; it loads
@@ -307,12 +312,107 @@ and interactively verified as of the end of Phase 3.
   time, no double-closes or skips. Found nothing beyond what the phase's
   own verification had already caught and fixed.
 
+- **Phase 10 (done):** Toolbar UX polish + Mermaid lightbox off-center/
+  clipping fix. Toolbar restructured into `#toolbar-view-cluster`
+  (Visual/Raw toggle + outline-toggle) and `#toolbar-action-cluster`
+  (chat-toggle + present-btn) with a `#toolbar-divider` between them —
+  replaces the prior "controls scattered across empty space" layout;
+  `#present-btn` restyled from inverted-fill to accent-bordered
+  transparent, all `#toolbar .icon-btn` normalized to 28×28px. Root cause
+  of the lightbox bug (diagnosed before touching code, per the plan doc):
+  `openLightbox()` constructed `svgPanZoom(clone, {fit:true, center:true})`
+  synchronously, in the same tick as `lightboxEl.classList.add('open')` —
+  svg-pan-zoom measures the container's live layout box at construction
+  time, but the browser hadn't necessarily finished layout/paint for the
+  just-unhidden lightbox by the next line of JS, so fit/center math ran
+  against a stale or zero-size box. Fixed by deferring the
+  `svgPanZoom(...)` construction to `requestAnimationFrame`, after the
+  lightbox has actually been laid out and painted. **This session's second
+  interrupted-background-workflow incident**: the workflow that implemented
+  this fix (Wave 3) was killed mid-run (confirmed via a `stopped`
+  task-notification for the original run ID, not a `completed` one) before
+  its own verification wave could run — an orphaned test server left on
+  port 4477 initially looked like evidence of ongoing work but was
+  misleading. Recovered by inspecting `git diff src/app.ts` directly: the
+  interrupted agent's fix was already complete and correct (not partial),
+  verified it compiled clean, and committed it directly (`2a7b038`) rather
+  than re-launching a new workflow, given the demonstrated fragility of the
+  background-workflow mechanism for long-running phases.
+  **Verified live, manually, in place of the killed Wave 3/4** (own
+  `agent-browser` pass, three synthetic fixtures — a `graph LR` 8-node
+  chain, a `graph TD` 8-node chain, and a doc combining Mermaid+Graphviz+D2
+  — under a scratch root): wide diagram opens centered, filling the
+  lightbox width; tall diagram's fit+center transform matrix checked by
+  hand against its viewBox and the container's actual
+  `getBoundingClientRect()` — the scale (0.764) and translate
+  (629.5, 6.1) values matched the exact expected fit-by-height/center
+  calculation, confirming the extreme "thin vertical strip" look for a
+  1:16 aspect-ratio diagram in a wide container is correct rendering, not
+  a bug; zoom×3-4 and pan on both produced no clipping. Graphviz and D2
+  diagrams share the exact same `openLightbox()` code path and both
+  rendered centered too — confirms the fix isn't Mermaid-specific.
+  Toolbar's four controls (Visual/Raw, outline, chat, present) all
+  independently exercised and confirmed working post-restructure.
+  Confirmed via `grep` that `app.ts` still has exactly one
+  `document.addEventListener('keydown', ...)` (line 1031) — no new
+  Escape-chain regression from the toolbar DOM changes (a pre-existing,
+  out-of-scope exception in `copyPopover.ts` has its own local Escape
+  handler predating the centralized-chain convention; harmless, not a
+  Phase 10 concern).
+  **Mid-verification discovery: this md-reader instance's browser tab is
+  shared with live, concurrent human use** — mid-testing, the app's root
+  silently changed out from under the automated session (from the
+  Phase-10 scratch fixture root to `/home/artsmc/applications/piee/
+  deepaccess2`, viewing real `ace/cline-docs/systemArchitecture.md`
+  content), and presentation-mode state stopped matching between
+  `eval`-checked DOM state and subsequent `screenshot` calls. This was not
+  an app bug — Phase 10 never touched presentation-mode logic — but
+  contamination from someone else driving the same tab. Once recognized,
+  stopped issuing further clicks against shared state; the toolbar/
+  diagram verification above was all captured before the contamination
+  appeared, so it stands. **Any future live-browser verification pass
+  should confirm exclusive control of the target tab early** (e.g. a
+  `window.__marker` round-trip through a screenshot) rather than assuming
+  a `agent-browser tab list` showing one tab means no one else is
+  interacting with it.
+
+- **Phase 11 (2 of 3 items done, found already-implemented and
+  uncommitted):** Discovered mid-verification that a prior interrupted
+  session had already implemented two of Phase 11's three items, correct
+  and matching the plan doc almost verbatim, sitting unstaged in the
+  working tree (`git status` showed `src/chatManager.ts`, `src/app.ts`,
+  `public/style.css` all modified with no corresponding commit):
+  1. **Chat panel close button** — `chatManager.ts`'s `init()` now
+     prepends a `.chat-header` (title "Ask your docs" + a `.chat-close`
+     "×" button wired to the existing `close()` method) before
+     `_messagesEl`. Styled to mirror `.outline-header`/`.tab-close`
+     conventions (0.6 opacity, hover → 1.0 + subtle background). Verified
+     live: click opens/closes the panel correctly, hidden class toggles as
+     expected.
+  2. **Outline toggle icon** — `app.ts:417`'s
+     `outlineToggleBtn.textContent = '≡'` replaced with an `.innerHTML`
+     assignment matching `index.html`'s `#copy-popover-btn` SVG convention
+     (24×24 viewBox, `currentColor` stroke, rounded caps/joins), three
+     lines of decreasing width (21/15/9) instead of the hamburger's
+     equal-length lines. Verified the exact markup is live in the DOM.
+  Both verified clean (lint/tsc/build) and committed separately from the
+  Phase 10 lightbox fix (`2040cd2`). The `motion` package
+  (`motion@^12.42.2`) was also already installed (`package.json`/
+  `package-lock.json` modified, `node_modules/motion*` present) but held
+  back, uncommitted, since no code imports it yet.
+  **Still pending: item 3, Motion animations** (folder expand/collapse,
+  chat panel slide-in/out, outline panel reveal) — see
+  `specs/overnight-plan.md` Phase 11 section 3 for the verified real
+  `animate()` API and the `scrollHeight`-measurement technique
+  (`height: "auto"` is not a supported animatable value in the vanilla
+  `animate()` build; measure `scrollHeight` first, animate to that pixel
+  value, then clear the inline height via `.then()` on expand only).
+
 ## Next Steps
-Phase 10 (toolbar UX polish + Mermaid lightbox off-center/clipping fix —
-see `specs/overnight-plan.md` for full detail on both, including the
-root-cause diagnosis for the lightbox bug written *before* implementation,
-from reading `openLightbox()`'s code) is next and is the last phase of the
-overnight plan.
+Phase 11 item 3 (Motion animations for folder expand/collapse, chat panel
+slide-in/out, and outline panel reveal — see `specs/overnight-plan.md`
+Phase 11 section 3 for the verified API and technique) is the only
+remaining item in the overnight plan.
 
 ## Blockers
 None currently.

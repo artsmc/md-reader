@@ -41,31 +41,39 @@
   `server.js`; cheap-by-default model routing with a "Smart model" toggle,
   graceful "AI service unavailable" degradation when `ai-service` isn't
   running, re-indexes automatically on root switch
+- Toolbar UX polish + Mermaid lightbox fix (Phase 10): grouped view/action
+  button clusters (`#toolbar-view-cluster`/`#toolbar-action-cluster`) with
+  a divider, consistent 28×28 icon-button sizing, restyled Present button;
+  Mermaid/Graphviz/D2 lightbox zoom now fits and centers correctly for any
+  diagram aspect ratio (`svgPanZoom()` init deferred to
+  `requestAnimationFrame` so it measures a fully laid-out container)
+- Chat panel close button + outline icon fix (Phase 11, items 1-2):
+  `.chat-header` with a "×" close button inside the ask-your-docs panel;
+  outline toggle's hamburger-style `≡` replaced with a three-line
+  decreasing-width SVG icon matching the existing toolbar icon convention
 
 ## What's Left to Build
-- [ ] Phase 10: Toolbar UX polish (user-requested mid-session) — grouped
-      view/action button clusters with a divider, consistent sizing,
-      restyled Present button; plus a pre-existing Mermaid lightbox
-      off-center/clipping bug (root-caused, fix documented in
-      `specs/overnight-plan.md`, not yet implemented)
+- [ ] Phase 11 item 3: Motion (motion.dev) animations for folder
+      expand/collapse, chat panel slide-in/out, and outline panel reveal —
+      replacing instant `.hidden`-class flashes. `motion@^12.42.2` is
+      already installed; API and `scrollHeight`-measurement technique
+      verified and documented in `specs/overnight-plan.md`, not yet wired
+      up in `app.ts`/`chatManager.ts`/`outlineManager.ts`
 
 ## Current Status
-Phases 1-9 shipped, gated, and interactively verified. This is an overnight
-autonomous build (user granted full autonomy, went offline) — see
-`activeContext.md`'s Current Focus for the live status and
-`specs/overnight-plan.md` for the full plan including Phase 10's two
-user-requested additions.
+Phases 1-10 shipped, gated, and interactively verified; Phase 11 is 2/3
+done. This is an overnight autonomous build (user granted full autonomy,
+went offline) — see `activeContext.md`'s Current Focus for the live status
+and `specs/overnight-plan.md` for the full plan.
 
 ## Known Issues
-None open in shipped phases. Every bug found this session (across all nine
-completed phases) was found and fixed before that phase was declared done
-— see `activeContext.md`'s per-phase entries for the full list (Phase 8 is
-the only phase this session where independent follow-up testing found
-nothing beyond what the phase's own verification already caught; Phase 9's
+None open. Every bug found this session (across all ten completed phases)
+was found and fixed before that phase was declared done — see
+`activeContext.md`'s per-phase entries for the full list (Phase 8 is the
+only phase this session where independent follow-up testing found nothing
+beyond what the phase's own verification already caught; Phase 9's
 follow-up pass found one real Escape-priority-ordering regression and one
-uncommitted-CSS gap, both fixed and re-verified before shipping).
-The one known-but-not-yet-fixed issue is the Mermaid lightbox off-center/
-clipping bug, explicitly scheduled for Phase 10 with its root cause already
-diagnosed (`svgPanZoom()` measures the lightbox container synchronously,
-same tick as the `.open` class toggle that makes it visible — before the
-browser has necessarily laid it out).
+uncommitted-CSS gap; Phase 10 survived an interrupted background workflow
+mid-implementation, recovered by inspecting and committing the
+already-correct working-tree diff directly rather than re-running the
+workflow — all fixed and re-verified before shipping).
