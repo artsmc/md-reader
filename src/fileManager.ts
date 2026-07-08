@@ -25,6 +25,15 @@ export class FileManager {
   constructor(private readonly stateManager: StateManager) {}
 
   /**
+   * Returns true if `path` is a synthetic ad-hoc tab path (format
+   * `adhoc:<numericId>/<filename>`, e.g. `adhoc:42/report.md`), as opposed
+   * to a real root-relative path, which never starts with `adhoc:`.
+   */
+  static isAdhocPath(path: string): boolean {
+    return path.startsWith('adhoc:');
+  }
+
+  /**
    * Opens `path`: saves the previously active tab's scroll position (if
    * supplied), fetches+caches its content when not already cached, adds it
    * to `openTabs` if new, and updates `currentPath`/`currentRaw` in state.
@@ -47,6 +56,31 @@ export class FileManager {
     });
 
     return content;
+  }
+
+  /**
+   * Opens an ad-hoc tab for `path` (see `isAdhocPath`) with `content`
+   * already in hand (e.g. from a `FileReader` read) - synchronous, no
+   * fetch. Mirrors `openFile()`'s state-update logic: saves the previously
+   * active tab's scroll position, caches `content` under `path` (shared
+   * with the markdown content cache so `getContent()` retrieves either),
+   * adds `path` to `openTabs` if new, and updates `currentPath`/`currentRaw`
+   * in state.
+   */
+  openAdhocFile(path: string, content: string, previousScrollTop = 0): void {
+    const { currentPath, openTabs } = this.stateManager.getState();
+    if (currentPath && currentPath !== path) {
+      this.tabScrollPositions.set(currentPath, previousScrollTop);
+    }
+
+    this.tabContentCache.set(path, content);
+    const nextTabs = openTabs.includes(path) ? openTabs : [...openTabs, path];
+
+    this.stateManager.setState({
+      openTabs: nextTabs,
+      currentPath: path,
+      currentRaw: content,
+    });
   }
 
   /**
@@ -103,13 +137,19 @@ export class FileManager {
   }
 
   /**
-   * Clears all cached file content and scroll positions. Call this when
-   * switching to a different root directory so stale paths are not served
-   * from the old tree.
+   * Clears all cached file content and scroll positions, except for ad-hoc
+   * entries (see `isAdhocPath`), which must survive root switches since
+   * ad-hoc content isn't re-fetchable from a root-relative API. Call this
+   * when switching to a different root directory so stale paths are not
+   * served from the old tree.
    */
   clearAll(): void {
-    this.tabContentCache.clear();
-    this.tabScrollPositions.clear();
+    for (const key of this.tabContentCache.keys()) {
+      if (!FileManager.isAdhocPath(key)) this.tabContentCache.delete(key);
+    }
+    for (const key of this.tabScrollPositions.keys()) {
+      if (!FileManager.isAdhocPath(key)) this.tabScrollPositions.delete(key);
+    }
   }
 
   /**

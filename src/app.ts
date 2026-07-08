@@ -18,6 +18,7 @@ import { DirPickerManager } from './dirPicker';
 import { PaletteManager } from './paletteManager';
 import { OutlineManager } from './outlineManager';
 import { ChatManager } from './chatManager';
+import { AdhocManager } from './adhocManager';
 import { expandAncestors, animateHeightToggle } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
@@ -112,6 +113,60 @@ const state = new StateManager();
 state.loadPersisted();
 
 const fileManager = new FileManager(state);
+
+const adhocMgr = new AdhocManager(
+  sidebarEl,
+  requireEl('adhoc-drop-error'),
+  (id, filename, content, fileType) => void openAdhocTab(id, filename, content, fileType),
+);
+document.body.appendChild(adhocMgr.getFileInput());
+
+// Hamburger menu: a small dropdown anchored under #sidebar-hamburger-btn
+// (top-left of the sidebar) offering "Switch project/root..." (delegates to
+// the existing root-switcher button/modal) and "Open file..." (delegates to
+// AdhocManager's hidden file-picker input). Built dynamically, like the
+// outline panel above, rather than hand-authored in index.html, since all of
+// its wiring lives here anyway.
+const hamburgerBtnEl = requireEl<HTMLButtonElement>('sidebar-hamburger-btn');
+const hamburgerDropdown = document.createElement('div');
+hamburgerDropdown.id = 'hamburger-dropdown';
+hamburgerDropdown.className = 'hamburger-menu-dropdown hidden';
+
+const switchItem = document.createElement('button');
+switchItem.className = 'hamburger-menu-item';
+switchItem.textContent = 'Switch project/root…';
+switchItem.addEventListener('click', () => {
+  hamburgerDropdown.classList.add('hidden');
+  rootSwitcherBtnEl.click();
+});
+
+const openFileItem = document.createElement('button');
+openFileItem.className = 'hamburger-menu-item';
+openFileItem.textContent = 'Open file…';
+openFileItem.addEventListener('click', () => {
+  hamburgerDropdown.classList.add('hidden');
+  adhocMgr.openFilePicker();
+});
+
+hamburgerDropdown.appendChild(switchItem);
+hamburgerDropdown.appendChild(openFileItem);
+document.body.appendChild(hamburgerDropdown);
+
+hamburgerBtnEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isHidden = hamburgerDropdown.classList.contains('hidden');
+  hamburgerDropdown.classList.toggle('hidden');
+  if (isHidden) {
+    const rect = hamburgerBtnEl.getBoundingClientRect();
+    hamburgerDropdown.style.top = `${rect.bottom + 4}px`;
+    hamburgerDropdown.style.left = `${rect.left}px`;
+  }
+});
+
+document.addEventListener('click', () => {
+  hamburgerDropdown.classList.add('hidden');
+});
+
 const renderingEngine = new RenderingEngine(state);
 const viewModeManager = new ViewModeManager(state, renderingEngine);
 
@@ -204,26 +259,47 @@ const ROOT_SWITCH_ERRORS: Record<string, string> = {
   not_a_directory: 'Path is not a directory.',
 };
 
+/**
+ * Resets tree-scoped state for a root switch. Ad-hoc tabs (see
+ * FileManager.isAdhocPath) are root-independent - their content lives in
+ * FileManager's cache and the /api/adhoc store, not under any root - so they
+ * (and the currently-active one, if it was ad-hoc) survive this reset and
+ * stay in the tab bar; every tree-based tab and the tree-based active tab do
+ * not.
+ */
 function resetStateForRootChange(newRoot: string): void {
   fileManager.clearAll();
+  const { openTabs, currentPath, currentRaw } = state.getState();
+  const survivingTabs = openTabs.filter((p) => FileManager.isAdhocPath(p));
+  const survivingCurrentPath = currentPath && FileManager.isAdhocPath(currentPath) ? currentPath : null;
+
   state.setState({
     rootDir: newRoot,
-    openTabs: [],
-    currentPath: null,
-    currentRaw: null,
+    openTabs: survivingTabs,
+    currentPath: survivingCurrentPath,
+    currentRaw: survivingCurrentPath ? currentRaw : null,
     search: '',
     expandedPaths: new Set<string>(),
     hiddenFolders: new Set<string>(),
     scrollPositions: {},
   });
   searchEl.value = '';
-  toolbarEl.classList.add('hidden');
-  tabbarEl.classList.add('hidden');
-  contentEl.style.display = 'none';
-  placeholderEl.style.display = 'block';
   document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
   outlineManager.clear();
   chat.reset();
+
+  if (survivingCurrentPath) {
+    toolbarPathEl.textContent = survivingCurrentPath;
+    toolbarEl.classList.remove('hidden');
+    tabbarEl.classList.remove('hidden');
+    void renderActiveFile();
+  } else {
+    toolbarEl.classList.add('hidden');
+    contentEl.style.display = 'none';
+    placeholderEl.style.display = 'block';
+    if (survivingTabs.length === 0) tabbarEl.classList.add('hidden');
+  }
+  renderTabs();
   persistState();
 }
 
@@ -507,6 +583,19 @@ function renderTabs(): void {
     });
 
     tab.appendChild(label);
+
+    if (FileManager.isAdhocPath(path)) {
+      const removeBtn = document.createElement('button');
+      removeBtn.className = 'tab-remove-btn';
+      removeBtn.textContent = '\u{1F5D1}'; // 🗑
+      removeBtn.title = 'Remove permanently';
+      removeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void removeAdhocTab(path);
+      });
+      tab.appendChild(removeBtn);
+    }
+
     tab.appendChild(closeBtn);
     tab.addEventListener('click', () => void openFile(path));
     tabbarEl.appendChild(tab);
@@ -535,6 +624,23 @@ function closeTab(path: string): void {
 
   renderTabs();
   persistState();
+}
+
+/**
+ * Permanently deletes an ad-hoc file's server-side record (best-effort - a
+ * failed DELETE still closes the tab locally, since the file was only ever
+ * meant to live for this session anyway) and closes its tab. Reuses the
+ * existing closeTab() fallback/render logic exactly rather than duplicating
+ * its "was this the active tab" branching.
+ */
+async function removeAdhocTab(path: string): Promise<void> {
+  const id = parseInt(path.slice(6, path.lastIndexOf('/')), 10);
+  try {
+    await fetch(`/api/adhoc/${id}`, { method: 'DELETE' });
+  } catch {
+    console.error('[app] removeAdhocTab: DELETE failed for id', id);
+  }
+  closeTab(path);
 }
 
 // --- File open / render --------------------------------------------------------------------
@@ -600,12 +706,74 @@ function renderHtmlFile(path: string): void {
   contentEl.insertBefore(banner, iframe);
 }
 
+/**
+ * Renders an ad-hoc (dropped/picked) `.html`/`.htm` tab as a sandboxed
+ * `srcdoc` iframe built from in-memory `content`, mirroring `renderHtmlFile`
+ * for tree-based HTML files but without any `/raw-html?path=` server
+ * round-trip - ad-hoc content never lives under the active root.
+ */
+function renderAdhocHtmlFile(_path: string, content: string): void {
+  contentEl.replaceChildren();
+  outlineManager.clear();
+
+  let iframe = htmlViewer.renderFromContent(content, contentEl);
+  const banner = htmlViewer.buildTrustBanner(() => {
+    // enableScripts() copies iframe.src, which is empty for a srcdoc iframe -
+    // rebuild inline instead of reusing that helper for the ad-hoc path.
+    const replacement = document.createElement('iframe');
+    replacement.className = iframe.className;
+    replacement.sandbox.value = 'allow-same-origin allow-scripts';
+    replacement.srcdoc = content;
+    iframe.replaceWith(replacement);
+    iframe = replacement;
+    htmlViewer.hideTrustBanner(banner);
+  });
+  banner.addEventListener('click', (e) => e.stopPropagation());
+  contentEl.insertBefore(banner, iframe);
+}
+
 async function renderActiveFile(): Promise<void> {
   const { currentPath, currentRaw, viewMode } = state.getState();
   placeholderEl.style.display = 'none';
   contentEl.style.display = 'block';
   copyPopover.hide();
   updatePresentButtonVisibility();
+
+  if (currentPath && FileManager.isAdhocPath(currentPath)) {
+    // currentRaw can be stale-null here: the generic fileManager.openFile()
+    // path (used when re-clicking an already-open tab in the tab bar) only
+    // populates currentRaw for paths literally ending in ".md" - ad-hoc
+    // ".markdown"/".html"/".htm" tabs (any extension other than exactly
+    // ".md") reselected that way get currentRaw reset to null even though
+    // the real content is still sitting in FileManager's cache (which
+    // clearAll() explicitly preserves for ad-hoc paths). Fall back to that
+    // cache rather than treating this as "never loaded".
+    const adhocContent = currentRaw ?? fileManager.getContent(currentPath);
+
+    if (/\.html?$/i.test(currentPath)) {
+      renderAdhocHtmlFile(currentPath, adhocContent ?? '');
+      return;
+    }
+
+    if (adhocContent === null) {
+      contentEl.replaceChildren();
+      const p = document.createElement('p');
+      p.textContent = 'Could not load file.';
+      contentEl.appendChild(p);
+      outlineManager.clear();
+      return;
+    }
+
+    const rendered = renderingEngine.render(adhocContent, viewMode);
+    contentEl.replaceChildren(rendered);
+    updateOutline();
+    await renderingEngine.runMermaid(rendered);
+    await renderingEngine.runGraphviz(rendered);
+    await renderingEngine.runD2(rendered);
+    wireDiagramLightbox(rendered);
+    mainEl.scrollTop = fileManager.getScrollPosition(currentPath);
+    return;
+  }
 
   if (currentPath && /\.html?$/i.test(currentPath)) {
     renderHtmlFile(currentPath);
@@ -652,6 +820,31 @@ async function openFile(path: string): Promise<void> {
   renderTabs();
   persistState();
 
+  await renderActiveFile();
+}
+
+/**
+ * Opens a newly-ingested ad-hoc file (from AdhocManager's drag-and-drop /
+ * file-picker callback, or from rehydrateAdhocTabs() on startup) as a tab.
+ * Synchronous handoff to fileManager.openAdhocFile() - content is already in
+ * hand, no fetch needed - followed by the same toolbar/tab-bar/persist/render
+ * bookkeeping openFile() does for tree-based files.
+ */
+async function openAdhocTab(
+  id: number,
+  filename: string,
+  content: string,
+  _fileType: 'md' | 'html',
+): Promise<void> {
+  const path = `adhoc:${id}/${filename}`;
+  fileManager.openAdhocFile(path, content, mainEl.scrollTop);
+  const { currentPath } = state.getState();
+  if (currentPath) {
+    toolbarPathEl.textContent = currentPath;
+    toolbarEl.classList.remove('hidden');
+  }
+  renderTabs();
+  persistState();
   await renderActiveFile();
 }
 
@@ -1051,6 +1244,24 @@ document.addEventListener('keydown', (e) => {
       exitPresentation();
     } else if (palette.isOpen()) {
       palette.close();
+    } else if (!hamburgerDropdown.classList.contains('hidden')) {
+      // Outranks dirPicker/chat/rootModal below: reachable only via a click
+      // on #sidebar-hamburger-btn, and the document-level click listener
+      // that closes this dropdown on any other click already makes it
+      // mutually exclusive in practice with the root modal (opening it
+      // - whether via this menu's own "Switch project/root..." item, which
+      // hides the dropdown itself as an explicit side effect, or via the
+      // root-switcher button directly - always closes this dropdown first)
+      // and with the mermaid lightbox (opening a diagram's click bubbles to
+      // the same document listener). The one case where it CAN coexist with
+      // another open overlay is the persistent chat side panel, which never
+      // closes on outside clicks - so it must outrank chat here, same
+      // reasoning as dirPicker's dropdown outranking chat below. It could
+      // also coexist with the palette if Ctrl/Cmd+P is pressed while this
+      // dropdown is open (a keydown, not a click, so the document click
+      // listener never fires) - palette is checked first above since it was
+      // opened more recently in that scenario.
+      hamburgerDropdown.classList.add('hidden');
     } else if (dirPicker.isDropdownOpen()) {
       // Must outrank chat: the dir-suggestion dropdown can be open at the
       // same time as the chat panel (chat is a persistent side panel, not
@@ -1093,6 +1304,68 @@ searchEl.addEventListener('input', () => {
 
 copyPopover.init();
 
+/**
+ * Re-fetches content for every ad-hoc tab persisted in `openTabs` (ad-hoc
+ * content lives only in the /api/adhoc store and FileManager's in-memory
+ * cache, neither of which survives a page reload) and repopulates
+ * FileManager's cache via openAdhocFile() for each. A tab whose id 404s
+ * (e.g. deleted server-side, or the dev server restarted) is dropped from
+ * openTabs rather than left dangling.
+ *
+ * openAdhocFile() sets state.currentPath as a side effect on every call, so
+ * looping it over multiple ad-hoc tabs would otherwise leave currentPath
+ * pointing at whichever ad-hoc tab happened to be last in the loop - this
+ * captures the true persisted currentPath/currentRaw up front and restores
+ * it explicitly afterward, independent of loop order.
+ */
+async function rehydrateAdhocTabs(): Promise<void> {
+  const { openTabs, currentPath: originalCurrentPath, currentRaw: originalCurrentRaw } = state.getState();
+  const adhocTabs = openTabs.filter((p) => FileManager.isAdhocPath(p));
+  if (adhocTabs.length === 0) return;
+
+  const results = await Promise.allSettled(
+    adhocTabs.map(async (path) => {
+      const id = parseInt(path.slice(6, path.lastIndexOf('/')), 10);
+      const res = await fetch(`/api/adhoc/${id}`);
+      if (!res.ok) return { path, ok: false as const };
+      const data = (await res.json()) as { content: string };
+      return { path, ok: true as const, content: data.content };
+    }),
+  );
+
+  const validPaths = new Set<string>();
+  for (const r of results) {
+    if (r.status === 'fulfilled' && r.value.ok) {
+      fileManager.openAdhocFile(r.value.path, r.value.content);
+      validPaths.add(r.value.path);
+    }
+  }
+
+  const cleanedTabs = openTabs.filter((p) => !FileManager.isAdhocPath(p) || validPaths.has(p));
+
+  // openAdhocFile() above mutated currentPath as a side effect for each ad-hoc
+  // tab it touched - restore whichever path was ACTUALLY current before this
+  // loop ran, rather than leaving it on the last-processed ad-hoc tab.
+  if (originalCurrentPath && FileManager.isAdhocPath(originalCurrentPath)) {
+    if (validPaths.has(originalCurrentPath)) {
+      state.setState({
+        openTabs: cleanedTabs,
+        currentPath: originalCurrentPath,
+        currentRaw: fileManager.getContent(originalCurrentPath),
+      });
+    } else {
+      // The originally-active ad-hoc tab 404'd - fall back to no active tab.
+      // (Matches closeTab()'s existing fallback-to-null convention rather
+      // than guessing another tab should become active.)
+      state.setState({ openTabs: cleanedTabs, currentPath: null, currentRaw: null });
+    }
+  } else {
+    // Original current tab was a tree-based path (or null) - leave it exactly
+    // as persisted; only openTabs needs the 404-cleanup applied.
+    state.setState({ openTabs: cleanedTabs, currentPath: originalCurrentPath, currentRaw: originalCurrentRaw });
+  }
+}
+
 async function init(): Promise<void> {
   dirPicker.init();
   palette.init();
@@ -1120,17 +1393,27 @@ async function init(): Promise<void> {
     }
   }
 
+  await rehydrateAdhocTabs();
+
   await loadTree();
   renderTabs();
 
-  const { search, currentPath } = state.getState();
+  const { search } = state.getState();
   if (search) {
     searchEl.value = search;
     searchManager.filterTree(search);
     await searchManager.searchContent(search.trim());
   }
 
-  if (currentPath) {
+  // Re-read currentPath here rather than reusing an earlier destructure -
+  // rehydrateAdhocTabs() above may have changed it (e.g. dropped it to null
+  // if the persisted ad-hoc tab 404'd).
+  const { currentPath } = state.getState();
+  if (currentPath && FileManager.isAdhocPath(currentPath)) {
+    toolbarPathEl.textContent = currentPath;
+    toolbarEl.classList.remove('hidden');
+    await renderActiveFile();
+  } else if (currentPath) {
     await openFile(currentPath);
   }
 }

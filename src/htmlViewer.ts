@@ -32,6 +32,27 @@ export function render(path: string, container: HTMLElement): HTMLIFrameElement 
 }
 
 /**
+ * Renders `htmlContent` as a sandboxed iframe using `srcdoc` (no server
+ * round-trip). Used exclusively for ad-hoc dropped HTML files that are not
+ * under the active root and cannot be served via /raw-html?path=.
+ *
+ * Sandboxing is identical to render(): "allow-same-origin" only, no scripts.
+ * Trust-banner + enable-scripts flow is handled by the caller (app.ts),
+ * mirroring how render() is paired with buildTrustBanner()/enableScripts().
+ */
+export function renderFromContent(
+  htmlContent: string,
+  container: HTMLElement
+): HTMLIFrameElement {
+  const iframe = document.createElement('iframe');
+  iframe.className = 'html-viewer-frame';
+  iframe.sandbox.value = SANDBOXED;
+  iframe.srcdoc = htmlContent;
+  container.appendChild(iframe);
+  return iframe;
+}
+
+/**
  * Recreates `iframe` with scripts enabled and swaps it into the DOM in place.
  *
  * Sandbox attribute changes are not reliably mutable in place across
