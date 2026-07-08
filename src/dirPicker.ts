@@ -21,6 +21,7 @@ export class DirPickerManager {
   private _dropdownEl: HTMLElement | null = null;
   private _debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private _activeIndex: number = -1;
+  private _generation: number = 0;
 
   constructor(inputEl: HTMLInputElement, modalInnerEl: HTMLElement) {
     this._inputEl = inputEl;
@@ -175,10 +176,15 @@ export class DirPickerManager {
 
   /**
    * Fetches nearby directories from the server for the given path.
+   * Increments generation counter before fetch to prevent stale renders.
    * On success, renders merged dropdown (recent + nearby).
    * On error, closes dropdown silently.
    */
   private async fetchNearby(path: string): Promise<void> {
+    // Increment generation counter before fetch
+    this._generation++;
+    const generation = this._generation;
+
     try {
       const url = new URL('/api/nearby-dirs', window.location.origin);
       url.searchParams.set('path', path);
@@ -191,6 +197,9 @@ export class DirPickerManager {
 
       const data = (await res.json()) as { dirs?: string[] };
       const nearby = data.dirs ?? [];
+
+      // Discard response if counter changed (prevent stale renders)
+      if (generation !== this._generation) return;
 
       // Only render if dropdown is still open (modal not closed before fetch resolved)
       if (!this.isDropdownOpen()) return;
