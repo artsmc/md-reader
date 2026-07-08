@@ -8,12 +8,16 @@ commit — for six new features, then went offline for the night. Full plan:
 architecture decisions already made in that plan; they are final unless the
 user revisits them. Task tracker: tasks #12-17 (one per phase, 4 through 9).
 
-**Phase 4 done** (cross-root search). **Phase 5 in progress** (fuzzy
-quick-open). This project also now has its own root `CLAUDE.md` (created
-during Phase 4, unprompted but accurate — see git history) with an
+**Phases 4-5 done** (cross-root search, fuzzy quick-open). **Phase 6 next**
+(heading outline). This project also now has its own root `CLAUDE.md`
+(created during Phase 4, unprompted but accurate — see git history) with an
 endpoints table, module graph, localStorage key ownership table, and CSS
 conventions; it loads automatically for every subsequent phase's agents and
 is the fastest way to get oriented, faster than re-reading this file.
+
+**Quick-open is markdown-only by design** (`GET /api/all-files` reuses
+`collectMdFiles`, same as content search) — do not expect `.ts`/other
+source files to appear in it; that's the documented scope, not a bug.
 
 Phases run strictly sequentially (4→5→6→7→8→9), never concurrently, because
 4/5/6/7 all touch `server.js` and/or `src/app.ts` — concurrent-agent edits
@@ -127,8 +131,25 @@ and interactively verified as of the end of Phase 3.
   shared `performRootSwitch()`, reused by `navigateToFile()` when a
   result's `root` differs from the active one.
 
+- **Phase 5 (done):** Fuzzy quick-open palette — `GET /api/all-files`
+  (markdown-only, reuses `collectMdFiles`), new `src/paletteManager.ts`
+  (fzf-style subsequence scoring, ~45 lines, structurally mirrors
+  `dirPicker.ts`'s activeIndex/wrap-around/click-outside patterns),
+  `Ctrl`/`Cmd+P` shortcut. Executed via a 4-wave workflow. Verification
+  wave found and fixed a real bug: `paletteManager.ts` handled Escape
+  locally (`preventDefault()` without `stopPropagation()`), which let a
+  single Escape press bubble past the palette to app.ts's centralized
+  handler and *also* close the root modal if both happened to be open —
+  violating the established convention (`dirPicker.ts` never handles
+  Escape locally, always defers to app.ts's single coordinated chain).
+  Fixed by removing the local handler and adding `palette.isOpen()` as the
+  new top-priority check in that chain. Confirmed via `agent-browser`:
+  Ctrl+P doesn't trigger the browser print dialog, fuzzy matching ranks
+  scattered-letter queries correctly, Enter/click opens the right file,
+  arrow-key nav and single-press Escape all behave correctly.
+
 ## Next Steps
-Phase 5 (fuzzy quick-open) execution in progress. Then 6, 7, 8, 9 in order.
+Phase 6 (heading outline/TOC) execution next. Then 7, 8, 9 in order.
 
 ## Blockers
 None currently.
