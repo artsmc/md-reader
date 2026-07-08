@@ -10,6 +10,8 @@ const HISTORY_KEY = 'md-reader-dir-history';
 const MAX_RECENT = 10;
 const DEBOUNCE_MS = 200;
 const MAX_NEARBY = 20;
+const PINS_KEY = 'md-reader-dir-pins';
+const NEARBY_FAIL_THRESHOLD = 2;
 
 /**
  * Owns directory selection history and autocomplete state for the root
@@ -23,6 +25,8 @@ export class DirPickerManager {
   private _debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private _activeIndex: number = -1;
   private _generation: number = 0;
+  private _nearbyFailCount: number = 0;
+  private _lastNearby: string[] = [];
 
   constructor(inputEl: HTMLInputElement, dropdownContainerEl: HTMLElement) {
     this._inputEl = inputEl;
@@ -116,29 +120,36 @@ export class DirPickerManager {
    * Clears and rebuilds dropdown innerHTML. Only renders sections with content.
    * Resets activeIndex to -1.
    */
-  private renderDropdown(recent: string[], nearby: string[]): void {
+  private renderDropdown(
+    pinned: string[],
+    recent: string[],
+    nearby: string[],
+    nearbyError?: boolean,
+  ): void {
     if (!this._dropdownEl) return;
 
     this._dropdownEl.innerHTML = '';
     this._activeIndex = -1;
 
+    const recentFiltered = recent.filter((p) => !pinned.includes(p));
+
     // Render Recent section
-    if (recent.length > 0) {
+    if (recentFiltered.length > 0) {
       const recentGroup = document.createElement('div');
       recentGroup.className = 'dir-suggestion-group';
       recentGroup.textContent = 'Recent';
       this._dropdownEl.appendChild(recentGroup);
 
-      for (const dir of recent) {
-        const btn = document.createElement('button');
-        btn.className = 'dir-suggestion';
-        btn.dataset.path = dir;
-        btn.textContent = dir;
-        btn.addEventListener('click', () => {
+      for (const dir of recentFiltered) {
+        const row = document.createElement('div');
+        row.className = 'dir-suggestion';
+        row.dataset.path = dir;
+        row.textContent = dir;
+        row.addEventListener('click', () => {
           this._inputEl.value = dir;
           this.closeDropdown();
         });
-        this._dropdownEl.appendChild(btn);
+        this._dropdownEl.appendChild(row);
       }
     }
 
@@ -150,20 +161,20 @@ export class DirPickerManager {
       this._dropdownEl.appendChild(nearbyGroup);
 
       for (const dir of nearby) {
-        const btn = document.createElement('button');
-        btn.className = 'dir-suggestion';
-        btn.dataset.path = dir;
-        btn.textContent = dir;
-        btn.addEventListener('click', () => {
+        const row = document.createElement('div');
+        row.className = 'dir-suggestion';
+        row.dataset.path = dir;
+        row.textContent = dir;
+        row.addEventListener('click', () => {
           this._inputEl.value = dir;
           this.closeDropdown();
         });
-        this._dropdownEl.appendChild(btn);
+        this._dropdownEl.appendChild(row);
       }
     }
 
     // Show dropdown if it has content
-    if (recent.length > 0 || nearby.length > 0) {
+    if (pinned.length > 0 || recent.length > 0 || nearby.length > 0 || nearbyError) {
       this._dropdownEl.classList.remove('hidden');
     } else {
       this._dropdownEl.classList.add('hidden');
@@ -176,7 +187,7 @@ export class DirPickerManager {
    */
   private showRecent(): void {
     const recent = this.readHistory();
-    this.renderDropdown(recent, []);
+    this.renderDropdown(this.readPins(), recent, []);
   }
 
   /**
@@ -211,7 +222,8 @@ export class DirPickerManager {
       if (this._modalEl.classList.contains('hidden')) return;
 
       const recent = this.readHistory();
-      this.renderDropdown(recent, nearby.slice(0, MAX_NEARBY));
+      this._lastNearby = nearby.slice(0, MAX_NEARBY);
+      this.renderDropdown(this.readPins(), recent, this._lastNearby);
     } catch {
       // Network error or parse error - close dropdown silently
       this.closeDropdown();
@@ -299,6 +311,36 @@ export class DirPickerManager {
   private writeHistory(dirs: string[]): void {
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(dirs));
+    } catch {
+      // localStorage unavailable (private mode, quota, etc.) - ignore
+    }
+  }
+
+  /**
+   * Reads the pinned directory list from localStorage. Falls back to an
+   * empty array on missing or corrupt data. Errors are silently caught.
+   */
+  private readPins(): string[] {
+    try {
+      const raw = localStorage.getItem(PINS_KEY);
+      if (!raw) {
+        return [];
+      }
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      // localStorage unavailable (private mode, quota, etc.) - ignore
+      return [];
+    }
+  }
+
+  /**
+   * Writes the pinned directory list to localStorage. Errors (quota
+   * exceeded, private-mode restrictions, etc.) are swallowed.
+   */
+  private writePins(pins: string[]): void {
+    try {
+      localStorage.setItem(PINS_KEY, JSON.stringify(pins));
     } catch {
       // localStorage unavailable (private mode, quota, etc.) - ignore
     }
