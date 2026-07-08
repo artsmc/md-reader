@@ -62,6 +62,7 @@ const rootModalEl = requireEl('root-modal');
 const rootInputEl = requireEl<HTMLInputElement>('root-input');
 const rootErrorEl = requireEl('root-error');
 const rootCancelEl = requireEl<HTMLButtonElement>('root-cancel');
+const rootConfirmEl = requireEl<HTMLButtonElement>('root-confirm');
 
 const copyPopoverBtn = requireEl('copy-popover-btn');
 const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popover-label');
@@ -130,12 +131,66 @@ function hideRootModal(): void {
   rootErrorEl.classList.add('hidden');
 }
 
+const ROOT_SWITCH_ERRORS: Record<string, string> = {
+  invalid_path: 'Please enter a valid directory path.',
+  not_found: 'Directory not found.',
+  not_a_directory: 'Path is not a directory.',
+};
+
+function resetStateForRootChange(newRoot: string): void {
+  fileManager.clearAll();
+  state.setState({
+    rootDir: newRoot,
+    openTabs: [],
+    currentPath: null,
+    currentRaw: null,
+    search: '',
+    expandedPaths: new Set<string>(),
+    hiddenFolders: new Set<string>(),
+    scrollPositions: {},
+  });
+  searchEl.value = '';
+  toolbarEl.classList.add('hidden');
+  tabbarEl.classList.add('hidden');
+  contentEl.style.display = 'none';
+  placeholderEl.style.display = 'block';
+  document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
+  persistState();
+}
+
 rootSwitcherBtnEl.addEventListener('click', (e) => {
   e.stopPropagation();
   showRootModal();
 });
 
 rootCancelEl.addEventListener('click', hideRootModal);
+
+rootConfirmEl.addEventListener('click', () => void handleRootConfirm());
+
+async function handleRootConfirm(): Promise<void> {
+  const newRoot = rootInputEl.value.trim();
+  try {
+    const res = await fetch('/api/root', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: newRoot }),
+    });
+
+    if (res.ok) {
+      resetStateForRootChange(newRoot);
+      await loadTree();
+      hideRootModal();
+    } else {
+      const data = (await res.json()) as { error?: string };
+      const code = data.error ?? 'invalid_path';
+      rootErrorEl.textContent = ROOT_SWITCH_ERRORS[code] ?? 'An unexpected error occurred.';
+      rootErrorEl.classList.remove('hidden');
+    }
+  } catch {
+    rootErrorEl.textContent = 'Could not reach server.';
+    rootErrorEl.classList.remove('hidden');
+  }
+}
 
 // --- Tree rendering & folder visibility -------------------------------------------------
 
