@@ -529,6 +529,11 @@ async function renderActiveFile(): Promise<void> {
     const p = document.createElement('p');
     p.textContent = 'Could not load file.';
     contentEl.appendChild(p);
+    // A failed/never-loaded file still swaps out contentEl's children -
+    // detaching whatever heading elements the outline's stale entries
+    // pointed at - so the outline must be cleared here too, or its old
+    // entries would silently scrollIntoView() on detached elements.
+    outlineManager.clear();
     return;
   }
 
