@@ -54,7 +54,10 @@
 <div id="root-modal" class="hidden">
   <div id="root-modal-inner">
     <label for="root-input">Root directory</label>
-    <input id="root-input" type="text" spellcheck="false" autocomplete="off">
+    <div id="root-input-wrap">
+      <input id="root-input" type="text" spellcheck="false" autocomplete="off">
+      <!-- DirPickerManager injects #root-dir-dropdown here via init() -->
+    </div>
     <p id="root-error" class="root-error hidden"></p>
     <div class="root-modal-actions">
       <button id="root-cancel">Cancel</button>
