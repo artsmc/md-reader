@@ -379,12 +379,29 @@ existing functionality.
 
 Current icon is `≡` (three equal-length horizontal lines) — the universal
 "hamburger menu" glyph, semantically wrong for "show document outline."
-This codebase already has precedent for inline SVG toolbar icons (the
-copy-popover button uses one, not an emoji) — replace `≡` with a small
-inline SVG depicting three horizontal lines of *decreasing* width (the
-common outline/TOC visual, distinct from the hamburger's equal-length
-lines), sized/styled to match the existing copy-popover SVG's conventions
-(`width`/`height`/`viewBox`/`stroke` attributes).
+This codebase already has precedent for inline SVG toolbar icons — checked
+the real markup, `index.html`'s `#copy-popover-btn` uses:
+```html
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">...</svg>
+```
+(Feather/Lucide-style icon conventions: 24×24 viewBox, `currentColor`
+stroke so it inherits the button's text color and works in any theme,
+rounded caps/joins.) Replace `≡` with the exact same convention, three
+horizontal lines of *decreasing* width (full → ~2/3 → ~1/3) instead of the
+hamburger's three equal-length lines — reads clearly as a heading
+hierarchy:
+```html
+<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="3" y1="6" x2="21" y2="6"></line>
+  <line x1="3" y1="12" x2="15" y2="12"></line>
+  <line x1="3" y1="18" x2="9" y2="18"></line>
+</svg>
+```
+**Implementation note (checked the real current code, `src/app.ts:417`):**
+the button currently sets this via
+`outlineToggleBtn.textContent = '≡';` — an SVG cannot be set through
+`.textContent`, this line must become an `.innerHTML` assignment (or
+equivalent DOM construction) instead.
 
 ### 3. Real animation via Motion (motion.dev), replacing instant flashes
 
