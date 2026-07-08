@@ -23,14 +23,3 @@ export interface AskResponse {
 export interface AskErrorResponse {
   error: string;
 }
-
-/**
- * A single retrievable unit of the in-memory vector store (TR §5).
- * `vector` is a 1024-dim unit vector from titan-embed-text-v2.
- */
-export interface Chunk {
-  path: string;
-  heading: string;
-  text: string;
-  vector: number[];
-}
