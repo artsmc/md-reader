@@ -172,8 +172,15 @@ rootCancelEl.addEventListener('click', hideRootModal);
 
 rootConfirmEl.addEventListener('click', () => void handleRootConfirm());
 
-async function handleRootConfirm(): Promise<void> {
-  const newRoot = rootInputEl.value.trim();
+type RootSwitchResult = { ok: true; root: string } | { ok: false; error: string };
+
+/**
+ * POSTs a root change and, on success, applies every side effect a root
+ * switch requires (record selection, reset app state, reload the tree).
+ * Shared by the root-modal confirm flow and cross-root search-result
+ * navigation - both need the exact same sequence, just different error UI.
+ */
+async function performRootSwitch(newRoot: string): Promise<RootSwitchResult> {
   try {
     const res = await fetch('/api/root', {
       method: 'POST',
@@ -186,15 +193,26 @@ async function handleRootConfirm(): Promise<void> {
       dirPicker.recordSelection(data.root);
       resetStateForRootChange(data.root);
       await loadTree();
-      hideRootModal();
-    } else {
-      const data = (await res.json()) as { error?: string };
-      const code = data.error ?? 'invalid_path';
-      rootErrorEl.textContent = ROOT_SWITCH_ERRORS[code] ?? 'An unexpected error occurred.';
-      rootErrorEl.classList.remove('hidden');
+      return { ok: true, root: data.root };
     }
+    const data = (await res.json()) as { error?: string };
+    return { ok: false, error: data.error ?? 'invalid_path' };
   } catch {
-    rootErrorEl.textContent = 'Could not reach server.';
+    return { ok: false, error: 'network' };
+  }
+}
+
+async function handleRootConfirm(): Promise<void> {
+  const newRoot = rootInputEl.value.trim();
+  const result = await performRootSwitch(newRoot);
+  if (result.ok) {
+    hideRootModal();
+  } else {
+    const message =
+      result.error === 'network'
+        ? 'Could not reach server.'
+        : (ROOT_SWITCH_ERRORS[result.error] ?? 'An unexpected error occurred.');
+    rootErrorEl.textContent = message;
     rootErrorEl.classList.remove('hidden');
   }
 }
@@ -484,7 +502,26 @@ async function openFile(path: string): Promise<void> {
   await renderActiveFile();
 }
 
-async function navigateToFile(path: string): Promise<void> {
+/**
+ * Opens `path` in the current root, unless `root` is given and differs from
+ * the active root - then switches root first (cross-root search results
+ * carry the root they were found under; same-root results and every other
+ * caller omit it and get today's exact behavior).
+ */
+async function navigateToFile(path: string, root?: string): Promise<void> {
+  if (root && root !== state.getState().rootDir) {
+    const result = await performRootSwitch(root);
+    if (!result.ok) {
+      placeholderEl.style.display = 'none';
+      contentEl.style.display = 'block';
+      contentEl.replaceChildren();
+      const p = document.createElement('p');
+      p.textContent = 'Could not switch to that directory.';
+      contentEl.appendChild(p);
+      return;
+    }
+  }
+
   const { hiddenFolders, expandedPaths } = state.getState();
   const topLevel = path.split('/')[0];
   if (hiddenFolders.has(topLevel)) {

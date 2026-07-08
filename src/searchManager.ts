@@ -40,8 +40,12 @@ export interface SearchManagerElements {
   contentMatchesEl: HTMLElement;
 }
 
-/** Invoked when a content-match result is clicked and the file should open. */
-export type NavigateToFile = (path: string) => void | Promise<void>;
+/**
+ * Invoked when a content-match result is clicked and the file should open.
+ * `root` is present for multi-root results and lets the caller switch root
+ * first if the result came from a different one than is currently active.
+ */
+export type NavigateToFile = (path: string, root?: string) => void | Promise<void>;
 
 /** Which endpoint the content-search panel targets. */
 type SearchScope = 'project' | 'pinned-recent';
@@ -230,6 +234,11 @@ export class SearchManager {
     return data.results;
   }
 
+  /** Narrows a shared-path SearchResult to MultiSearchResult when it carries a root tag. */
+  private static hasRoot(r: SearchResult): r is MultiSearchResult {
+    return 'root' in r;
+  }
+
   /** Builds a single clickable content-match row, shared by both render paths. */
   private buildResultItem(r: SearchResult): HTMLElement {
     const item = document.createElement('div');
@@ -249,7 +258,8 @@ export class SearchManager {
       const { expandedPaths } = this.state.getState();
       expandAncestors(r.path, expandedPaths);
       this.state.persist();
-      void this.onNavigate(r.path);
+      const root = SearchManager.hasRoot(r) ? r.root : undefined;
+      void this.onNavigate(r.path, root);
     });
     return item;
   }
