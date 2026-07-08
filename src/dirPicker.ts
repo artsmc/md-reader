@@ -32,7 +32,7 @@ export class DirPickerManager {
     this._inputEl = inputEl;
     this._dropdownContainerEl = dropdownContainerEl;
     // Find the root-modal element (parent of root-input-wrap)
-    const modal = dropdownContainerEl.closest('#root-modal');
+    const modal = dropdownContainerEl.closest<HTMLElement>('#root-modal');
     if (!modal) throw new Error('DirPickerManager: #root-modal not found');
     this._modalEl = modal;
   }
@@ -133,43 +133,105 @@ export class DirPickerManager {
 
     const recentFiltered = recent.filter((p) => !pinned.includes(p));
 
+    // Builds a suggestion row with a label and a pin toggle button, plus a
+    // remove button when category is 'recent'. Shared across all three
+    // categories so pin/remove wiring stays consistent.
+    const makeRow = (
+      dir: string,
+      category: 'pinned' | 'recent' | 'nearby',
+      isPinned: boolean,
+    ): HTMLElement => {
+      const row = document.createElement('div');
+      row.className = `dir-suggestion dir-suggestion--${category}`;
+      row.dataset.path = dir;
+
+      const label = document.createElement('span');
+      label.className = 'dir-suggestion-label';
+      label.textContent = dir;
+      row.appendChild(label);
+
+      const pinBtn = document.createElement('button');
+      pinBtn.className = isPinned ? 'dir-suggestion-pin is-pinned' : 'dir-suggestion-pin';
+      pinBtn.tabIndex = -1;
+      pinBtn.setAttribute('aria-label', isPinned ? 'Unpin' : 'Pin');
+      pinBtn.textContent = isPinned ? '★' : '☆';
+      pinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const currentPins = this.readPins();
+        const nowPinned = currentPins.includes(dir);
+        const nextPins = nowPinned
+          ? currentPins.filter((p) => p !== dir)
+          : [dir, ...currentPins];
+        this.writePins(nextPins);
+        this.renderDropdown(this.readPins(), this.readHistory(), this._lastNearby);
+      });
+      row.appendChild(pinBtn);
+
+      if (category === 'recent') {
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'dir-suggestion-remove';
+        removeBtn.tabIndex = -1;
+        removeBtn.setAttribute('aria-label', 'Remove from history');
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.writeHistory(this.readHistory().filter((h) => h !== dir));
+          this.renderDropdown(this.readPins(), this.readHistory(), this._lastNearby);
+        });
+        row.appendChild(removeBtn);
+      }
+
+      row.addEventListener('click', () => {
+        this._inputEl.value = dir;
+        this.closeDropdown();
+      });
+
+      return row;
+    };
+
+    // Render Pinned section (first, above Recent and Nearby)
+    if (pinned.length > 0) {
+      const pinnedGroup = document.createElement('div');
+      pinnedGroup.className = 'dir-suggestion-group dir-suggestion-group--pinned';
+      pinnedGroup.textContent = 'Pinned';
+      this._dropdownEl.appendChild(pinnedGroup);
+
+      for (const dir of pinned) {
+        this._dropdownEl.appendChild(makeRow(dir, 'pinned', true));
+      }
+    }
+
     // Render Recent section
     if (recentFiltered.length > 0) {
       const recentGroup = document.createElement('div');
-      recentGroup.className = 'dir-suggestion-group';
+      recentGroup.className = 'dir-suggestion-group dir-suggestion-group--recent';
       recentGroup.textContent = 'Recent';
       this._dropdownEl.appendChild(recentGroup);
 
       for (const dir of recentFiltered) {
-        const row = document.createElement('div');
-        row.className = 'dir-suggestion';
-        row.dataset.path = dir;
-        row.textContent = dir;
-        row.addEventListener('click', () => {
-          this._inputEl.value = dir;
-          this.closeDropdown();
-        });
-        this._dropdownEl.appendChild(row);
+        this._dropdownEl.appendChild(makeRow(dir, 'recent', false));
       }
     }
 
-    // Render Nearby section
-    if (nearby.length > 0) {
+    // Render Nearby section (error state takes precedence over rows)
+    if (nearbyError) {
       const nearbyGroup = document.createElement('div');
-      nearbyGroup.className = 'dir-suggestion-group';
+      nearbyGroup.className = 'dir-suggestion-group dir-suggestion-group--nearby';
+      nearbyGroup.textContent = 'Nearby';
+      this._dropdownEl.appendChild(nearbyGroup);
+
+      const errorEl = document.createElement('div');
+      errorEl.className = 'dir-suggestion-error';
+      errorEl.textContent = 'Could not load suggestions';
+      this._dropdownEl.appendChild(errorEl);
+    } else if (nearby.length > 0) {
+      const nearbyGroup = document.createElement('div');
+      nearbyGroup.className = 'dir-suggestion-group dir-suggestion-group--nearby';
       nearbyGroup.textContent = 'Nearby';
       this._dropdownEl.appendChild(nearbyGroup);
 
       for (const dir of nearby) {
-        const row = document.createElement('div');
-        row.className = 'dir-suggestion';
-        row.dataset.path = dir;
-        row.textContent = dir;
-        row.addEventListener('click', () => {
-          this._inputEl.value = dir;
-          this.closeDropdown();
-        });
-        this._dropdownEl.appendChild(row);
+        this._dropdownEl.appendChild(makeRow(dir, 'nearby', false));
       }
     }
 
@@ -206,8 +268,18 @@ export class DirPickerManager {
       url.searchParams.set('path', path);
 
       const res = await fetch(url.toString());
+
+      // Discard response if counter changed (prevent stale renders) - must
+      // run before any fail-count/render logic below.
+      if (generation !== this._generation) return;
+
       if (!res.ok) {
-        this.closeDropdown();
+        this._nearbyFailCount++;
+        if (this._nearbyFailCount < NEARBY_FAIL_THRESHOLD) {
+          this.closeDropdown(); // silent, preserves current behavior for first failure
+        } else {
+          this.renderDropdown(this.readPins(), this.readHistory(), [], true);
+        }
         return;
       }
 
@@ -222,11 +294,20 @@ export class DirPickerManager {
       if (this._modalEl.classList.contains('hidden')) return;
 
       const recent = this.readHistory();
+      this._nearbyFailCount = 0;
       this._lastNearby = nearby.slice(0, MAX_NEARBY);
       this.renderDropdown(this.readPins(), recent, this._lastNearby);
     } catch {
-      // Network error or parse error - close dropdown silently
-      this.closeDropdown();
+      // Discard response if counter changed (prevent stale renders) - must
+      // run before any fail-count/render logic below.
+      if (generation !== this._generation) return;
+
+      this._nearbyFailCount++;
+      if (this._nearbyFailCount < NEARBY_FAIL_THRESHOLD) {
+        this.closeDropdown(); // silent, preserves current behavior for first failure
+      } else {
+        this.renderDropdown(this.readPins(), this.readHistory(), [], true);
+      }
     }
   }
 
