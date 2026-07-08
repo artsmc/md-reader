@@ -356,6 +356,82 @@ during Phase 10 verification, not just the original Mermaid-zoom path.
 
 ---
 
+## Phase 11 — Motion animations + small discoverability fixes
+(user-requested live, while Phase 10 was executing)
+
+Three separate pieces of live feedback, batched into one phase because all
+three touch the same files (`src/app.ts`, `public/style.css`) that Phase 10
+was still actively rewriting when the user raised them — sequencing this
+after Phase 10 avoids the exact same-file concurrent-edit risk this session
+has repeatedly guarded against.
+
+### 1. Chat panel needs a visible close affordance
+
+User asked "how do you close it once it opens" after opening the chat
+panel — the only ways to close it (re-click the same toolbar icon that
+opened it, or Escape) are not discoverable from inside the panel itself.
+Add a small "×" close button inside the chat panel's own header, wired to
+the same `close()` method the toolbar toggle already calls. Small, isolated
+addition — no new state, no new behavior, just a second entry point to
+existing functionality.
+
+### 2. Outline toggle icon reads as a generic menu, not "outline"
+
+Current icon is `≡` (three equal-length horizontal lines) — the universal
+"hamburger menu" glyph, semantically wrong for "show document outline."
+This codebase already has precedent for inline SVG toolbar icons (the
+copy-popover button uses one, not an emoji) — replace `≡` with a small
+inline SVG depicting three horizontal lines of *decreasing* width (the
+common outline/TOC visual, distinct from the hamburger's equal-length
+lines), sized/styled to match the existing copy-popover SVG's conventions
+(`width`/`height`/`viewBox`/`stroke` attributes).
+
+### 3. Real animation via Motion (motion.dev), replacing instant flashes
+
+**Real package confirmed:** `motion@12.42.2`, MIT, 682KB unpacked, 2
+dependencies (`framer-motion`, `tslib`). This is the vanilla-JS-capable
+build (not React-only) — import `{ animate }` from `'motion'` for plain
+DOM element animation, no framework needed. Add as a normal top-level
+dependency in the CORE app's `package.json` (unlike Phase 8's diagram
+engines, this is a general-purpose UI behavior relevant on every page load,
+not a rarely-used content-type-specific feature — no lazy-load-on-demand
+treatment needed here).
+
+Three animation targets:
+
+- **Folder expand/collapse** (sidebar tree): replace the current instant
+  show/hide of a folder's children list with a height animation (Motion
+  can animate to/from an intelligently-measured `"auto"` height). Keep the
+  underlying expand/collapse *state* logic (`expandedPaths` in
+  `StateManager`) completely unchanged — this is purely a presentational
+  wrapper around the existing toggle, not a rewrite of tree logic.
+- **Chat panel slide-in** (Phase 9): replace the instant `.hidden` class
+  toggle with a slide + fade (`transform: translateX` from off-screen to
+  0, paired with opacity) on open, reversed on close. The existing
+  `.hidden` class should still end up applied after the close animation
+  finishes (for correctness — e.g. so it doesn't intercept clicks while
+  invisible), just deferred until the animation's completion callback
+  rather than applied instantly.
+- **Outline reveal** (Phase 6): same pattern as the chat panel — animate
+  the reveal/hide of `#outline-panel` instead of an instant class toggle.
+
+**Explicit non-goals:** do not animate the root-switcher modal, the
+palette overlay, or the lightbox — none of those were flagged, and
+animating everything indiscriminately is scope creep beyond what was
+actually requested. Do not add animation configuration/preferences UI —
+one sensible default duration/easing for all three is enough for an MVP of
+this request.
+
+**Accessibility note:** wrap animations to respect
+`prefers-reduced-motion` (Motion has built-in support for this via its
+reduced-motion handling, or a manual `matchMedia('(prefers-reduced-motion: reduce)')`
+check gating whether animations run vs. an instant state change) — this
+project already has one `@media (prefers-reduced-motion: reduce)` block
+(Phase 7's trust-banner/present-btn transitions), extend that same
+convention rather than ignoring the preference for new animated UI.
+
+---
+
 ## Gate criteria (every phase)
 
 1. `npm run lint` (oxlint) exits 0
