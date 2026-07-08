@@ -54,6 +54,15 @@ const lightboxEl = requireEl('lightbox');
 const lightboxCanvasEl = requireEl('lightbox-canvas');
 let panZoomInstance: PanZoomInstance | null = null;
 
+// --- Root switcher modal elements -----------------------------------------------------------
+
+const rootSwitcherBtnEl = requireEl<HTMLButtonElement>('root-switcher-btn');
+const rootLabelEl = requireEl<HTMLSpanElement>('root-label');
+const rootModalEl = requireEl('root-modal');
+const rootInputEl = requireEl<HTMLInputElement>('root-input');
+const rootErrorEl = requireEl('root-error');
+const rootCancelEl = requireEl<HTMLButtonElement>('root-cancel');
+
 const copyPopoverBtn = requireEl('copy-popover-btn');
 const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popover-label');
 if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
@@ -104,6 +113,29 @@ mainEl.addEventListener(
 );
 
 let lastTreeJson: TreeResponse | null = null;
+
+// --- Root switcher modal helpers -----------------------------------------------------------
+
+function showRootModal(): void {
+  rootInputEl.value = lastTreeJson?.root ?? '';
+  rootErrorEl.textContent = '';
+  rootErrorEl.classList.add('hidden');
+  rootModalEl.classList.remove('hidden');
+  rootInputEl.focus();
+}
+
+function hideRootModal(): void {
+  rootModalEl.classList.add('hidden');
+  rootErrorEl.textContent = '';
+  rootErrorEl.classList.add('hidden');
+}
+
+rootSwitcherBtnEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  showRootModal();
+});
+
+rootCancelEl.addEventListener('click', hideRootModal);
 
 // --- Tree rendering & folder visibility -------------------------------------------------
 
@@ -204,6 +236,12 @@ function renderFolderFilterPanel(): void {
 async function loadTree(): Promise<void> {
   const res = await fetch('/api/tree');
   lastTreeJson = (await res.json()) as TreeResponse;
+  // Derive a human-readable base name and update the root-switcher label.
+  if (lastTreeJson.root) {
+    const parts = lastTreeJson.root.split('/').filter(Boolean);
+    const baseName = parts[parts.length - 1] ?? lastTreeJson.root;
+    rootLabelEl.textContent = baseName + '/';
+  }
   applyTreeFilters();
   renderFolderFilterPanel();
 }
@@ -243,6 +281,14 @@ document.addEventListener('click', (e) => {
     e.target !== document.getElementById('filter-folders')
   ) {
     folderFilterPanelEl.classList.add('hidden');
+  }
+  // Close root modal on click-outside (clicking the backdrop, not the inner card).
+  if (
+    !rootModalEl.classList.contains('hidden') &&
+    e.target instanceof Node &&
+    e.target === rootModalEl
+  ) {
+    hideRootModal();
   }
 });
 
@@ -464,7 +510,14 @@ lightboxEl.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeLightbox();
+  if (e.key === 'Escape') {
+    // Root modal takes priority over lightbox when open.
+    if (!rootModalEl.classList.contains('hidden')) {
+      hideRootModal();
+    } else {
+      closeLightbox();
+    }
+  }
 });
 
 // --- Search -------------------------------------------------------------------------------
@@ -484,6 +537,28 @@ searchEl.addEventListener('input', () => {
 copyPopover.init();
 
 async function init(): Promise<void> {
+  // Task 9: Restore persisted root directory before loading the tree.
+  // If the saved rootDir is non-empty, attempt to re-apply it on the server.
+  // On any failure (bad path, network error) we silently clear rootDir so the
+  // server continues using its compiled-in default.
+  const { rootDir } = state.getState();
+  if (rootDir) {
+    try {
+      const res = await fetch('/api/root', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: rootDir }),
+      });
+      if (!res.ok) {
+        state.setState({ rootDir: '' });
+        persistState();
+      }
+    } catch {
+      state.setState({ rootDir: '' });
+      persistState();
+    }
+  }
+
   await loadTree();
   renderTabs();
 
