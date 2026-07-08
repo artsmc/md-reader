@@ -17,6 +17,7 @@ import { SearchManager } from './searchManager';
 import { DirPickerManager } from './dirPicker';
 import { PaletteManager } from './paletteManager';
 import { OutlineManager } from './outlineManager';
+import { ChatManager } from './chatManager';
 import { expandAncestors } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
@@ -76,6 +77,17 @@ if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
 
 const dirPicker = new DirPickerManager(rootInputEl, requireEl('root-input-wrap'));
 const palette = new PaletteManager(document.body, (path) => navigateToFile(path));
+
+// Chat toggle button - created dynamically and appended to the toolbar,
+// mirroring the outline-toggle / present-btn pattern below for how new
+// toolbar buttons get added (see "Tree rendering" / "Present" sections).
+const chatToggleBtn = document.createElement('button');
+chatToggleBtn.id = 'chat-toggle';
+chatToggleBtn.className = 'icon-btn';
+chatToggleBtn.title = 'Ask your docs';
+chatToggleBtn.textContent = '\u{1F4AC}';
+toolbarEl.appendChild(chatToggleBtn);
+const chat = new ChatManager(requireEl('chat-panel'), chatToggleBtn);
 
 const state = new StateManager();
 state.loadPersisted();
@@ -192,6 +204,7 @@ function resetStateForRootChange(newRoot: string): void {
   placeholderEl.style.display = 'block';
   document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
   outlineManager.clear();
+  chat.reset();
   persistState();
 }
 
@@ -1002,6 +1015,8 @@ document.addEventListener('keydown', (e) => {
       exitPresentation();
     } else if (palette.isOpen()) {
       palette.close();
+    } else if (chat.isOpen()) {
+      chat.close();
     } else if (dirPicker.isDropdownOpen()) {
       dirPicker.closeDropdown();
     } else if (!rootModalEl.classList.contains('hidden')) {
@@ -1041,6 +1056,7 @@ copyPopover.init();
 async function init(): Promise<void> {
   dirPicker.init();
   palette.init();
+  chat.init();
 
   // Task 9: Restore persisted root directory before loading the tree.
   // If the saved rootDir is non-empty, attempt to re-apply it on the server.
