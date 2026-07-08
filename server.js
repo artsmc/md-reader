@@ -63,12 +63,14 @@ function buildTree(dirAbs) {
         path: path.relative(ROOT_DIR, childAbs),
         children: buildTree(childAbs),
       });
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+    } else if (entry.isFile() && /\.(md|html?)$/i.test(entry.name)) {
       const fileAbs = path.join(dirAbs, entry.name);
+      const fileType = entry.name.toLowerCase().endsWith('.md') ? 'md' : 'html';
       files.push({
         type: 'file',
         name: entry.name,
         path: path.relative(ROOT_DIR, fileAbs),
+        fileType,
       });
     }
   }
@@ -313,6 +315,20 @@ app.get('/assets/*', (req, res) => {
   const rel = req.params[0];
   const ext = path.extname(rel).toLowerCase();
   if (!ASSET_EXTENSIONS.has(ext)) return res.status(404).end();
+
+  const abs = resolveSafe(rel);
+  if (!abs) return res.status(400).end();
+
+  res.sendFile(abs, (err) => {
+    if (err && !res.headersSent) res.status(404).end();
+  });
+});
+
+app.get('/raw-html', (req, res) => {
+  const rel = req.query.path;
+  if (typeof rel !== 'string' || !/\.html?$/i.test(rel)) {
+    return res.status(400).end();
+  }
 
   const abs = resolveSafe(rel);
   if (!abs) return res.status(400).end();
