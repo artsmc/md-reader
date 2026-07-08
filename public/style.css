@@ -1103,6 +1103,18 @@ html, body {
   display: none;
 }
 
+/* app.ts toggles .hidden on the Mermaid zoom buttons for the duration of
+   a presentation (openPresentation/exitPresentation) - this codebase has
+   no generic .hidden utility class, every hideable element needs its own
+   rule (see #toolbar.hidden, #root-modal.hidden, etc.), and these three
+   never got one, so the buttons stayed visible throughout presentations
+   despite the JS correctly marking them hidden. */
+#zoom-in.hidden,
+#zoom-out.hidden,
+#zoom-reset.hidden {
+  display: none;
+}
+
 #presentation-counter {
   font-size: 13px;
   color: var(--text-dim);
