@@ -1,4 +1,4 @@
-# Overnight Autonomous Build Plan — Phases 4-9
+# Overnight Autonomous Build Plan — Phases 4-10
 
 **Authorization:** User granted full autonomy to plan, self-approve, execute,
 test, validate, gate, and commit all six features below without further
@@ -27,6 +27,7 @@ phases that share a file.
 | 7 | HTML mini-browser + presentation | `server.js`, `src/app.ts`, `src/fileManager.ts` | Medium |
 | 8 | Diagram-as-code (D2, Graphviz) | `src/rendering.ts`, `package.json` | Medium |
 | 9 | Ask-your-docs (Mastra + LiteLLM) | new `ai-service/` (isolated), `server.js` (one proxy route) | Highest — new subsystem |
+| 10 | Toolbar UX polish (user-requested mid-session) | `public/style.css`, `src/app.ts` | Low — CSS/layout only, runs last so it sees every toolbar button 4-9 added |
 
 Each phase: spec → self-review → execute (workflow, gated waves) → quality
 gate (lint/tsc/build) → interactive browser validation (`agent-browser`) →
@@ -258,6 +259,46 @@ existing toggle patterns), simple message list + input, calls
 **Security note carried into the TR:** `ai-service`'s LiteLLM key must never
 reach the browser — it lives only in `ai-service`'s process environment,
 never serialized into any API response the frontend can read.
+
+---
+
+## Phase 10 — Toolbar UX polish (added mid-session, user-requested)
+
+**Why now, not incrementally after each phase:** the user flagged (with a
+live screenshot) that the toolbar looks uncleaned — specifically the
+Present button (Phase 7) styled as a jarring white/black inverted pill
+against an otherwise all-dark UI, and the Outline toggle (Phase 6) sitting
+alone in empty space with no visual relationship to anything around it.
+The root cause isn't any one button's color — it's that toolbar controls
+have been added in feature-landing order, not grouped by what they do, and
+Phase 9 is about to add one more (a chat toggle). Fixing this after each
+phase would mean redoing the layout every time a new control lands; doing
+it once, last, against the final button set is the actual fix.
+
+**Design (agreed with user before implementation):**
+- Left-anchored: file path label, unchanged (already truncates correctly).
+- Right side: two visually distinct clusters, not a flat row of
+  independently-spaced icons.
+  - **View cluster:** Visual/Raw toggle + Outline toggle — tight, consistent
+    spacing. These all answer "how do I look at/navigate this file."
+  - **Divider:** a thin, low-contrast vertical rule between clusters — a
+    divider reads as "intentionally separate groups," a bare gap reads as
+    "forgot to place this."
+  - **Action cluster:** Present, and Phase 9's Chat toggle once it exists.
+- **Consistent sizing** across every toolbar control (same height/padding
+  rhythm) — mismatched icon-button vs. pill-button sizing undermines
+  cleanliness even before color is considered.
+- **Present restyled** into the same dark flat button family as every other
+  toolbar control, keeping some visual distinction as an action (e.g. an
+  accent-colored border, not an inverted-contrast fill).
+
+**Scope:** `public/style.css` (all of it — new classes for the cluster
+containers and divider) and `src/app.ts` (restructuring how toolbar
+children are appended, from flat sequential appends into the two-cluster
+DOM structure the CSS above assumes). No new files, no backend changes.
+
+**Explicit non-goal:** this phase does not touch the sidebar, tabs, or any
+panel content — toolbar row only.
 
 ---
 
