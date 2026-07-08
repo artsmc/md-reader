@@ -84,7 +84,18 @@ const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popo
 if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
 
 const dirPicker = new DirPickerManager(rootInputEl, requireEl('root-input-wrap'));
-const palette = new PaletteManager(document.body, (path) => navigateToFile(path));
+const palette = new PaletteManager(document.body, (path) => {
+  void fetch('/api/activity', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'quick_open',
+      root: state.getState().rootDir,
+      data: { path },
+    }),
+  });
+  return navigateToFile(path);
+});
 
 // Chat toggle button - created dynamically and appended to the toolbar,
 // mirroring the outline-toggle / present-btn pattern below for how new
