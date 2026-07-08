@@ -151,6 +151,31 @@ with no overlap and is not a prerequisite).
     - After the above questions, query:
       `sqlite3 /home/artsmc/tools/md-reader/data/activity.sqlite3 "SELECT * FROM events WHERE type='ask' ORDER BY ts DESC LIMIT 3"`
     - Confirm rows exist with populated `answer` and `sources` fields (FRD AC-13).
+  - **Measured results** (smart tier / claude-4.5-sonnet, direct to :4401, explicit `root`, shared `ROOT_DIR` never touched):
+    - **Test A — multi-file, root `/home/artsmc/applications/piee/deepaccess2` (1,611-file outline), target ≤ 15 s:**
+      Question "How does authentication relate to user management…". Read **4 files**
+      (`auth/README.md`, `user_management/README.md`, `auth/CLAUDE.md`, `user_management/CLAUDE.md`)
+      in a **single `readDocFiles` call (batchSize=4)**. Latency: **59.2 s cold** (first call
+      includes the ~6 s tree build) / **52.9 s warm** (tree cached) / 53.5 s with diagnostics.
+      → **AC-1 latency target MISSED**, but batching mechanism confirmed working (one tool call, not four).
+    - **Test B — single-file, same 1,611-file root, target ≤ 10 s:**
+      Question "What identity provider does the auth subsystem use…". Read **2 files**
+      (`auth/README.md`, `auth/CLAUDE.md`) in one call (batchSize=2), correct answer (AWS Cognito).
+      Latency: **25.3 s**. → **AC-2 target MISSED on this large root.** (For reference, a minimal
+      single-file question on the small 56-file md-reader root — tiny outline — was **10.9 s**, i.e.
+      just over target; a 2-file synthesis on that same small corpus was 38.9 s.)
+    - **Test C — budget enforcement, root `/home/artsmc/tools/md-reader`:** forcing question requesting
+      10 files → exactly **8 sources** returned; budget-exceeded message fired at `readCount=8` across
+      two `batchSize=5` calls (5+3). → **AC-3 / AC-4 PASS**; `MAX_BATCH_SIZE=5` confirmed.
+    - **Test D — activity log:** ask via server.js `/api/ask` wrote a new `events` row (id=111) with
+      populated `answer` and `sources` (individual file paths). → **AC-13 / AC-7 PASS.**
+    - **Latency root-cause:** the ≤10–15 s targets were missed, but the driver is the LiteLLM sandbox
+      claude-4.5-sonnet **generation speed (~seconds per turn)**, NOT tool-call round-trips (batching
+      minimizes those to one call) and NOT outline size (the 56-file corpus was also ~39 s). For a
+      like-for-like 2-file question, Phase 15 (~25 s) is *under* Phase 13's ~29 s baseline — an
+      improvement, not a regression. Edge case observed: a `batchSize=5` call of large files against the
+      1,611-file outline can exceed the model context window → graceful HTTP 502 (no crash); the same
+      total-context limit exists in Phase 13, batching merely front-loads it into one turn.
   - References: FRD.md §6 (AC-1, AC-2, AC-3, AC-7, AC-13), TR.md §9
   - Size: small
   - Dependency: Task 4
