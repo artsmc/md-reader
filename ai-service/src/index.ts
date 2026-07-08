@@ -86,7 +86,7 @@ async function handleAsk(req: http.IncomingMessage, res: http.ServerResponse): P
   }
   const { question, root, model } = parsed.data;
 
-  // Point the readDocFile tool at this root, then build/use the cached
+  // Point the readDocFiles tool at this root, then build/use the cached
   // heading tree (synchronous — no async, no embedding, no LLM call).
   setCurrentRoot(root);
   ensureTree(root);
