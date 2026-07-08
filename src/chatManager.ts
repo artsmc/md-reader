@@ -1,8 +1,9 @@
 /**
  * chatManager.ts - Ask-your-docs chat panel (Phase 9).
  *
- * Standalone module, no src imports (mirrors dirPicker.ts / paletteManager.ts
- * / outlineManager.ts). Reads the active root straight from the
+ * Imports only ChatHistoryManager from chatHistory.ts (Phase 12); otherwise
+ * follows the standalone-manager pattern of dirPicker.ts / paletteManager.ts
+ * / outlineManager.ts. Reads the active root straight from the
  * `md-reader-state` localStorage key StateManager owns - same cross-manager
  * read-only precedent as searchManager.ts's `md-reader-dir-pins` read -
  * rather than importing StateManager. `submit()`'s generation-counter guard
@@ -11,6 +12,7 @@
  */
 
 import { animate } from 'motion';
+import { ChatHistoryManager } from './chatHistory';
 
 const STATE_KEY = 'md-reader-state';
 const ANIMATION_DURATION = 0.2;
@@ -35,7 +37,7 @@ export class ChatManager {
   private _chatTabBtn!: HTMLButtonElement;
   private _histTabBtn!: HTMLButtonElement;
   private _formEl!: HTMLFormElement;
-  private _chatHistory: { onActivate(): Promise<void> } | null = null;
+  private _chatHistory!: ChatHistoryManager;
 
   constructor(panelEl: HTMLElement, toggleBtnEl: HTMLElement) {
     this._panelEl = panelEl;
@@ -108,6 +110,10 @@ export class ChatManager {
     this._historyPanelEl.id = 'chat-history-panel';
     this._historyPanelEl.hidden = true;
     this._panelEl.appendChild(this._historyPanelEl);
+
+    this._chatHistory = new ChatHistoryManager(this._historyPanelEl, (q, a, s) =>
+      this.showHistoryEntry(q, a, s),
+    );
 
     const form = document.createElement('form');
     form.id = 'chat-input-row';
