@@ -14,6 +14,7 @@ import { RenderingEngine } from './rendering';
 import { ViewModeManager } from './viewModes';
 import { CopyPopoverManager } from './copyPopover';
 import { SearchManager } from './searchManager';
+import { DirPickerManager } from './dirPicker';
 import { expandAncestors } from './domHelpers';
 
 interface TreeNode {
@@ -67,6 +68,8 @@ const rootConfirmEl = requireEl<HTMLButtonElement>('root-confirm');
 const copyPopoverBtn = requireEl('copy-popover-btn');
 const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popover-label');
 if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
+
+const dirPicker = new DirPickerManager(rootInputEl, requireEl('root-modal-inner'));
 
 const state = new StateManager();
 state.loadPersisted();
@@ -122,6 +125,7 @@ function showRootModal(): void {
   rootErrorEl.textContent = '';
   rootErrorEl.classList.add('hidden');
   rootModalEl.classList.remove('hidden');
+  dirPicker.reset();
   rootInputEl.focus();
 }
 
@@ -129,6 +133,7 @@ function hideRootModal(): void {
   rootModalEl.classList.add('hidden');
   rootErrorEl.textContent = '';
   rootErrorEl.classList.add('hidden');
+  dirPicker.reset();
 }
 
 const ROOT_SWITCH_ERRORS: Record<string, string> = {
@@ -178,6 +183,7 @@ async function handleRootConfirm(): Promise<void> {
 
     if (res.ok) {
       const data = (await res.json()) as { root: string };
+      dirPicker.recordSelection(data.root);
       resetStateForRootChange(data.root);
       await loadTree();
       hideRootModal();
@@ -567,8 +573,9 @@ lightboxEl.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    // Root modal takes priority over lightbox when open.
-    if (!rootModalEl.classList.contains('hidden')) {
+    if (dirPicker.isDropdownOpen()) {
+      dirPicker.closeDropdown();
+    } else if (!rootModalEl.classList.contains('hidden')) {
       hideRootModal();
     } else {
       closeLightbox();
@@ -593,6 +600,8 @@ searchEl.addEventListener('input', () => {
 copyPopover.init();
 
 async function init(): Promise<void> {
+  dirPicker.init();
+
   // Task 9: Restore persisted root directory before loading the tree.
   // If the saved rootDir is non-empty, attempt to re-apply it on the server.
   // On any failure (bad path, network error) we silently clear rootDir so the
