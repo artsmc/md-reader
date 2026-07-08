@@ -1008,17 +1008,23 @@ presentationPrevBtn.addEventListener('click', goToPrevSlide);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     // Presentation mode is the new highest-priority check in this chain -
-    // ahead of palette/dirPicker/root-modal/lightbox - so Escape always
+    // ahead of palette/dirPicker/chat/root-modal/lightbox - so Escape always
     // exits a live presentation first, no matter what else might also be
-    // open. Every other case is unchanged from before this feature.
+    // open. dirPicker's dropdown outranks chat (see below) since chat is a
+    // persistent side panel that can stay open while the dropdown is shown;
+    // every other case is unchanged from before this feature.
     if (presentationActive) {
       exitPresentation();
     } else if (palette.isOpen()) {
       palette.close();
+    } else if (dirPicker.isDropdownOpen()) {
+      // Must outrank chat: the dir-suggestion dropdown can be open at the
+      // same time as the chat panel (chat is a persistent side panel, not
+      // modal), and the transient dropdown should close first - same
+      // reasoning as it outranking rootModal below.
+      dirPicker.closeDropdown();
     } else if (chat.isOpen()) {
       chat.close();
-    } else if (dirPicker.isDropdownOpen()) {
-      dirPicker.closeDropdown();
     } else if (!rootModalEl.classList.contains('hidden')) {
       hideRootModal();
     } else {
