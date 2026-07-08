@@ -42,6 +42,46 @@ function resolveSafe(relPath) {
   return resolved;
 }
 
+// Pure-string path normalization — no Node `path` module (hrefs use forward slashes, not OS sep).
+// `href`: href as written in markdown source; `filePath`: root-relative path of the linking file.
+// MUST stay a character-for-character logic mirror of domHelpers.ts's normalizeRelativePath.
+function normalizeRelativePath(href, filePath) {
+  const base = href.startsWith('/')
+    ? ''
+    : filePath.includes('/')
+      ? filePath.slice(0, filePath.lastIndexOf('/'))
+      : '';
+  const combined = (base ? base + '/' : '') + href.replace(/^\//, '');
+  const stack = [];
+  for (const part of combined.split('/')) {
+    if (part === '..') stack.pop();
+    else if (part === '.' || part === '') continue;
+    else stack.push(part);
+  }
+  return stack.join('/');
+}
+
+function extractLinks(content) {
+  const results = [];
+  const re = /\[[^\[\]]*\]\(([^)]+)\)/g;
+  let m;
+  while ((m = re.exec(content)) !== null) {
+    const raw = m[1].trim();
+    if (
+      !raw ||
+      raw.startsWith('#') ||
+      raw.startsWith('mailto:') ||
+      raw.startsWith('data:') ||
+      /^([a-z][a-z0-9+.-]*:)?\/\//i.test(raw)
+    ) continue;
+    const withoutFragment = raw.split('#')[0];
+    if (!withoutFragment) continue; // was fragment-only after stripping
+    if (!withoutFragment.toLowerCase().endsWith('.md')) continue;
+    results.push(withoutFragment);
+  }
+  return results;
+}
+
 function buildTree(dirAbs) {
   let entries;
   try {
@@ -119,6 +159,39 @@ app.get('/api/all-files', (req, res) => {
       name: path.basename(abs),
     })),
   });
+});
+
+app.get('/api/backlinks', (req, res) => {
+  const rel = req.query.path;
+  if (typeof rel !== 'string' || !rel.toLowerCase().endsWith('.md')) {
+    return res.status(400).json({ error: 'invalid path' });
+  }
+  const abs = resolveSafe(rel);
+  if (!abs) return res.status(400).json({ error: 'invalid path' });
+
+  // Canonical root-relative forward-slash path for the target
+  const target = path.relative(ROOT_DIR, abs).split(path.sep).join('/');
+
+  const allFiles = [];
+  collectMdFiles(ROOT_DIR, allFiles);
+
+  const backlinks = [];
+  for (const fileAbs of allFiles) {
+    const fileRel = path.relative(ROOT_DIR, fileAbs).split(path.sep).join('/');
+    if (fileRel === target) continue; // exclude self-references
+    let content;
+    try { content = fs.readFileSync(fileAbs, 'utf8'); } catch { continue; }
+    const hrefs = extractLinks(content);
+    for (const href of hrefs) {
+      if (normalizeRelativePath(href, fileRel) === target) {
+        backlinks.push({ path: fileRel, name: path.basename(fileRel) });
+        break; // one match per file is sufficient
+      }
+    }
+  }
+
+  backlinks.sort((a, b) => a.path.localeCompare(b.path));
+  res.json({ path: target, backlinks });
 });
 
 app.get('/api/file', (req, res) => {
