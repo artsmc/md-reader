@@ -338,6 +338,24 @@ app.get('/raw-html', (req, res) => {
   });
 });
 
+app.post('/api/ask', async (req, res) => {
+  const { question, root, model } = req.body || {};
+  if (typeof question !== 'string' || !question.trim())
+    return res.status(400).json({ error: 'invalid_request' });
+  try {
+    const r = await fetch('http://127.0.0.1:4401/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, root: root || ROOT_DIR, model: model || 'cheap' }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    return res.status(r.ok ? 200 : 502).json(await r.json());
+  } catch (err) {
+    const down = err.code === 'ECONNREFUSED' || err.name === 'TypeError';
+    return res.status(503).json({ error: down ? 'service_unavailable' : 'proxy_error' });
+  }
+});
+
 // Vite runs as Express middleware (middlewareMode) rather than its own HTTP
 // server: this Express process already owns port 4400 (/api/*, /vendor/*,
 // /assets/*, /sw.js), and Vite fills in everything else - transforming
