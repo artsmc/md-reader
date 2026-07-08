@@ -1,0 +1,22 @@
+{
+  "name": "ai-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Mastra + LiteLLM inference service for md-reader's Ask-Your-Docs panel",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@mastra/core": "^1.50.1",
+    "@ai-sdk/openai-compatible": "^3.0.5",
+    "zod": "^4.4.3",
+    "dotenv": "^17.4.2"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "tsx": "^4.23.0",
+    "@types/node": "^26.1.1"
+  }
+}
