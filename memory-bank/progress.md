@@ -71,17 +71,27 @@
   in its own tab without it needing to be under the active root; content
   persists to its own SQLite store across reloads, and dropped HTML gets
   the same sandboxed-iframe-by-default protection as tree-based HTML files
+- Backlinks panel (Phase 17): a sidebar panel, sibling to the outline panel,
+  showing which other `.md` files link TO the active file — `GET
+  /api/backlinks` scans the current root's markdown for links resolving to
+  the target (mirroring the frontend's own relative-path resolution exactly,
+  so a backlink entry always agrees with what a real click would do), zero
+  new npm dependencies, single-root scoped for v1. Frontend guards against
+  stale responses on fast tab/root switching via the same generation-counter
+  pattern already proven in `chatManager.ts`/`dirPicker.ts`.
 
 ## What's Left to Build
-Nothing outstanding from this session's own work. A further ask-your-docs
-retrieval latency improvement (batching multiple file reads per tool call)
-may be mid-flight from a concurrent session — see `specs/phase-15/` before
-assuming it's done or picking it up.
+In-place editing (Phase 18, spec written) and an AI-assisted right-click
+"suggest edit" feature (Phase 19, planned) are the next two phases queued up.
+A further ask-your-docs retrieval latency improvement (batching multiple
+file reads per tool call) may be mid-flight from a concurrent session — see
+`specs/phase-15/` before assuming it's done or picking it up.
 
 ## Current Status
 Core browsing, search, diagrams, AI docs Q&A with history, activity
-logging, and ad-hoc file open are all shipped and interactively verified.
-See `activeContext.md`'s Current Focus for the latest state.
+logging, ad-hoc file open, and the backlinks panel are all shipped and
+interactively verified. See `activeContext.md`'s Current Focus for the
+latest state.
 
 ## Known Issues
 None open. Every bug found across this repo's history was found and fixed

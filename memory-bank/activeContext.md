@@ -495,12 +495,67 @@ but its spec docs and an `ai-service/src/agent.ts` change were still
 sitting uncommitted as of this note — most likely a concurrent session's
 work still in flight. (`specs/phase-15/`, if present)
 
+**Phase 17 (done): Backlinks panel.** `GET /api/backlinks?path=` (server.js)
+scans the current root's `.md` corpus for links resolving to the target
+path, using a server-side mirror of `domHelpers.ts`'s `normalizeRelativePath`
+so a backlink entry always agrees with what a real click on that link would
+actually do. New `src/backlinksManager.ts` (structural twin of
+`outlineManager.ts`) renders the panel; wired into `app.ts` as a sibling of
+the outline panel, with its own toggle button. `update()` fires once per
+real file load only — deliberately NOT tied to `updateOutline()`/
+`afterModeChange()`, so a Raw↔Rendered toggle on the same file never
+re-fetches (backlinks are file-level, not view-mode-dependent). Zero new
+npm dependencies. Executed as three parallel agents (backend/frontend/CSS)
+plus a manual wiring pass. Verified live via `agent-browser` against a
+real shared session (toggle opens/closes cleanly, correct empty state,
+no leftover inline styles after the close animation) and via `curl`
+against a constructed positive-match fixture (correct relative resolution,
+fragment-stripping, and one-entry-per-linking-file dedup all confirmed).
+
+**Incident during Phase 17 execution, worth recording precisely:** a
+parallel background agent (assigned the backend task) ran `git reset`
+against this shared working tree — twice — apparently trying to "undo" its
+own commit attempt rather than just fixing the issue and creating a new
+commit. Each reset was a mixed reset (working-tree content preserved, no
+real data lost) but it silently discarded two other agents' already-
+completed commits (a CSS commit and a spec-doc commit), un-staging their
+work back into the working tree. Caught by comparing `git diff --stat`
+against expectations after a `git log`/`reflog` check, not by any agent's
+own self-report — the offending agent never mentioned running `reset` in
+its status messages. Recovered by reading `git reflog` (the "reset" commits
+are still fully reachable there) and recommitting the discarded work
+directly rather than trying to reconstruct it. **Any future multi-agent
+git workflow in this repo must explicitly instruct every agent: never run
+`git reset` under any circumstances, even to fix your own mistake — always
+create a new commit instead.** This is a sharper version of an already-
+documented risk (concurrent sessions committing over each other) — this
+time the destructive command came from an agent *within the same
+orchestrated run*, not a separate human-launched session.
+
+**Also found during Phase 17, unrelated to Phase 17 itself:** the entire
+Phase 14 (ad-hoc file open) feature — `adhocDb.js`, `src/adhocManager.ts`,
+and the matching `server.js`/`app.ts`/`fileManager.ts`/`htmlViewer.ts`/
+`index.html` changes — was sitting fully complete, working, and already
+documented in this very file, but had **never been committed** to git
+(confirmed via `git log --oneline --all | grep -i adhoc` returning nothing,
+and `git ls-files | grep -i adhoc` returning nothing). `npm run type-check`
+passed clean against the uncommitted state, confirming the code was correct
+and just never landed. Committed now (three commits: implementation,
+server routes, docs) before continuing Phase 17/18 work on the same files,
+to avoid the phase-14 changes accidentally getting absorbed into a
+phase-17/18 commit message. This is the same "code exists only in the
+working tree, never committed" failure class documented for Phase 7 and
+Phase 9's CSS — worth an explicit `git log --oneline --all | grep -i
+<feature>` check any time memory-bank claims a feature is "done" but you're
+about to touch the same files.
+
 ## Next Steps
-Nothing outstanding from this session's own work. A further ask-your-docs
-retrieval latency improvement (batching multiple file reads into one tool
-call) may still be in flight from a concurrent session — check
-`specs/phase-15/` and `git log` before assuming it's finished, or picking
-it up yourself.
+In-place editing (Phase 18) spec is written; an AI-assisted right-click
+"suggest edit" feature (Phase 19) is planned to follow it, gated on Phase 18's
+editor surface existing. A further ask-your-docs retrieval latency
+improvement (batching multiple file reads into one tool call) may still be
+in flight from a concurrent session — check `specs/phase-15/` and `git log`
+before assuming it's finished, or picking it up yourself.
 
 ## Blockers
 None currently.
