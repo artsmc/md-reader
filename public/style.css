@@ -367,8 +367,7 @@ html, body {
   z-index: 10;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 0;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
   margin: 0 -50px 24px;
@@ -388,6 +387,8 @@ html, body {
   white-space: nowrap;
   min-width: 0;
   cursor: pointer;
+  /* Phase 10: push view/action clusters to the right edge */
+  margin-right: auto;
 }
 
 #toolbar-path:hover {
@@ -1067,10 +1068,16 @@ html, body {
 }
 
 /* ── Present button (injected by app.ts into #toolbar) ──────────────── */
+/*
+ * Phase 10: restyled to sit in the same dark-flat button family as every
+ * other toolbar control. Accent-colored border (not a full inverted fill)
+ * provides enough visual distinction to read as an "action" without
+ * clashing with the all-dark UI.
+ */
 
 #present-btn {
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
+  background: transparent;
+  border: 1px solid var(--accent);
   color: var(--text);
   border-radius: 4px;
   padding: 4px 12px;
@@ -1078,11 +1085,11 @@ html, body {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: border-color 0.15s ease-out, color 0.15s ease-out;
+  transition: background 0.15s ease-out, color 0.15s ease-out;
 }
 
 #present-btn:hover {
-  border-color: var(--accent);
+  background: rgba(90, 169, 230, 0.12);
   color: var(--accent);
 }
 
@@ -1171,6 +1178,55 @@ html, body {
   min-height: 0;
   border: none;
   display: block;
+}
+
+/* ── Phase 10 — Toolbar cluster layout ──────────────────────────────── */
+/*
+ * The toolbar right side is grouped into two clusters separated by a thin
+ * divider: a "view" cluster (Visual/Raw toggle + Outline toggle) and an
+ * "action" cluster (Present + Chat). The path label stays left-anchored via
+ * margin-right: auto (added to #toolbar-path above). The three right-side
+ * containers are then naturally grouped together at the right edge.
+ *
+ * No generic .hidden utility — every element that JS hides gets its own rule
+ * (see #toolbar.hidden, #present-btn.hidden, etc.) — so no .hidden rule is
+ * added here for these containers, which JS does not hide.
+ */
+
+#toolbar-view-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#toolbar-action-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Thin vertical rule between the view and action clusters. The 14px margin
+   on each side gives deliberate breathing room so it reads as an intentional
+   separator, not a stray pixel line. */
+#toolbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 14px;
+  flex-shrink: 0;
+  align-self: center;
+}
+
+/* Normalize icon-btn size inside the toolbar to match the present-btn height
+   (~28px) and the view-toggle button height. The base .icon-btn is 24×24px
+   (sized for the sidebar); the toolbar variants need to be slightly taller
+   so all toolbar controls sit on a consistent visual baseline. */
+#toolbar .icon-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {
