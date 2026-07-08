@@ -17,6 +17,7 @@ import { SearchManager } from './searchManager';
 import { DirPickerManager } from './dirPicker';
 import { PaletteManager } from './paletteManager';
 import { OutlineManager } from './outlineManager';
+import { BacklinksManager } from './backlinksManager';
 import { ChatManager } from './chatManager';
 import { AdhocManager } from './adhocManager';
 import { expandAncestors, animateHeightToggle } from './domHelpers';
@@ -195,6 +196,28 @@ outlinePanelEl.appendChild(outlineContentEl);
 sidebarEl.appendChild(outlinePanelEl);
 const outlineManager = new OutlineManager(outlineContentEl);
 
+// Backlinks panel: sibling of the outline panel, same construction shape
+// (Phase 17). navigateToFile is defined further below in this file (function
+// declarations are hoisted), so it's safe to reference it here in a closure.
+const backlinksPanelEl = document.createElement('div');
+backlinksPanelEl.id = 'backlinks-panel';
+backlinksPanelEl.className = 'backlinks-panel hidden';
+
+const backlinksHeaderEl = document.createElement('div');
+backlinksHeaderEl.className = 'backlinks-header';
+const backlinksTitleEl = document.createElement('span');
+backlinksTitleEl.className = 'backlinks-title';
+backlinksTitleEl.textContent = 'Backlinks';
+backlinksHeaderEl.appendChild(backlinksTitleEl);
+backlinksPanelEl.appendChild(backlinksHeaderEl);
+
+const backlinksContentEl = document.createElement('div');
+backlinksContentEl.className = 'backlinks-content';
+backlinksPanelEl.appendChild(backlinksContentEl);
+
+sidebarEl.appendChild(backlinksPanelEl);
+const backlinksManager = new BacklinksManager(backlinksContentEl, (path) => void navigateToFile(path));
+
 const copyPopover = new CopyPopoverManager(state, {
   popoverEl: requireEl('copy-popover'),
   buttonEl: copyPopoverBtn,
@@ -286,6 +309,7 @@ function resetStateForRootChange(newRoot: string): void {
   searchEl.value = '';
   document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
   outlineManager.clear();
+  backlinksManager.clear();
   chat.reset();
 
   if (survivingCurrentPath) {
@@ -512,6 +536,21 @@ outlineToggleBtn.addEventListener('click', (e) => {
   animateHeightToggle(outlinePanelEl, wasHidden, 'hidden');
 });
 
+// Backlinks panel toggle button - mirrors outline-toggle exactly (Phase 17).
+const backlinksToggleBtn = document.createElement('button');
+backlinksToggleBtn.id = 'backlinks-toggle';
+backlinksToggleBtn.className = 'icon-btn';
+backlinksToggleBtn.title = 'Show/hide backlinks';
+backlinksToggleBtn.innerHTML =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7a5 5 0 0 1 0-10h2"></path><path d="M15 7h2a5 5 0 0 1 0 10h-2"></path><line x1="8" y1="12" x2="16" y2="12"></line></svg>';
+toolbarViewClusterEl.appendChild(backlinksToggleBtn);
+
+backlinksToggleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const wasHidden = backlinksPanelEl.classList.contains('hidden');
+  animateHeightToggle(backlinksPanelEl, wasHidden, 'hidden');
+});
+
 document.addEventListener('click', (e) => {
   if (
     !folderFilterPanelEl.classList.contains('hidden') &&
@@ -615,6 +654,7 @@ function closeTab(path: string): void {
       placeholderEl.style.display = 'block';
       document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
       outlineManager.clear();
+      backlinksManager.clear();
     } else {
       toolbarPathEl.textContent = currentPath;
       setActiveLabel(currentPath);
@@ -690,6 +730,7 @@ function wireDiagramLightbox(root: HTMLElement): void {
 function renderHtmlFile(path: string): void {
   contentEl.replaceChildren();
   outlineManager.clear();
+  backlinksManager.clear();
 
   let iframe = htmlViewer.render(path, contentEl);
   const banner = htmlViewer.buildTrustBanner(() => {
@@ -715,6 +756,7 @@ function renderHtmlFile(path: string): void {
 function renderAdhocHtmlFile(_path: string, content: string): void {
   contentEl.replaceChildren();
   outlineManager.clear();
+  backlinksManager.clear();
 
   let iframe = htmlViewer.renderFromContent(content, contentEl);
   const banner = htmlViewer.buildTrustBanner(() => {
@@ -761,12 +803,16 @@ async function renderActiveFile(): Promise<void> {
       p.textContent = 'Could not load file.';
       contentEl.appendChild(p);
       outlineManager.clear();
+      backlinksManager.clear();
       return;
     }
 
     const rendered = renderingEngine.render(adhocContent, viewMode);
     contentEl.replaceChildren(rendered);
     updateOutline();
+    // Ad-hoc paths (adhoc:<id>/<filename>) are not root-relative and have no
+    // server-resolvable path for GET /api/backlinks - always clear, never fetch.
+    backlinksManager.clear();
     await renderingEngine.runMermaid(rendered);
     await renderingEngine.runGraphviz(rendered);
     await renderingEngine.runD2(rendered);
@@ -790,6 +836,7 @@ async function renderActiveFile(): Promise<void> {
     // pointed at - so the outline must be cleared here too, or its old
     // entries would silently scrollIntoView() on detached elements.
     outlineManager.clear();
+    backlinksManager.clear();
     return;
   }
 
@@ -799,6 +846,11 @@ async function renderActiveFile(): Promise<void> {
   // scrollable, safe to hand to the outline builder (or clear it out, in
   // Raw mode - see updateOutline's doc comment).
   updateOutline();
+  // Backlinks are file-level, not view-mode-dependent (unlike outline, which
+  // rebuilds from the raw/rendered DOM) - fetch once per real file load here,
+  // not from updateOutline()/afterModeChange(), so a Raw<->Rendered toggle on
+  // the same file never re-fetches or clears the panel.
+  if (currentPath) void backlinksManager.update(currentPath);
   await renderingEngine.runMermaid(rendered);
   await renderingEngine.runGraphviz(rendered);
   await renderingEngine.runD2(rendered);
