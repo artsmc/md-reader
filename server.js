@@ -381,6 +381,19 @@ app.post('/api/ask', async (req, res) => {
   }
 });
 
+app.get('/api/ask-history', (req, res) => {
+  const root = (req.query.root || '').toString().trim();
+  if (!root) return res.status(400).json({ error: 'root_required' });
+  const limit = parseInt(req.query.limit, 10) || 50;
+  res.json({ history: getAskHistory({ root, limit }) });
+});
+
+app.delete('/api/ask-history', (req, res) => {
+  const root = (req.query.root || '').toString().trim();
+  if (!root) return res.status(400).json({ error: 'root_required' });
+  res.json(deleteAskHistory(root));
+});
+
 app.post('/api/activity', (req, res) => {
   const { type, root, data } = req.body || {};
   if (type !== 'quick_open')
