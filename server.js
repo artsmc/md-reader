@@ -205,8 +205,58 @@ app.get('/api/file', (req, res) => {
 
   fs.readFile(abs, 'utf8', (err, content) => {
     if (err) return res.status(404).json({ error: 'not found' });
-    logEvent('file_view', ROOT_DIR, { path: rel });
-    res.json({ path: rel, content });
+    fs.stat(abs, (statErr, stat) => {
+      const mtimeMs = statErr ? Date.now() : stat.mtimeMs;
+      logEvent('file_view', ROOT_DIR, { path: rel });
+      res.json({ path: rel, content, mtimeMs });
+    });
+  });
+});
+
+app.put('/api/file', (req, res) => {
+  const { path: rel, content, expectedMtimeMs } = req.body || {};
+
+  // Validate path
+  if (typeof rel !== 'string' || !rel.toLowerCase().endsWith('.md')) {
+    return res.status(400).json({ error: 'invalid path' });
+  }
+
+  // Path-traversal guard — MANDATORY, same as GET /api/file
+  const abs = resolveSafe(rel);
+  if (!abs) return res.status(400).json({ error: 'invalid path' });
+
+  // Validate content type
+  if (typeof content !== 'string') {
+    return res.status(400).json({ error: 'invalid content' });
+  }
+
+  // Stat for conflict check (and existence validation)
+  fs.stat(abs, (statErr, stat) => {
+    if (statErr) return res.status(404).json({ error: 'not found' });
+
+    // Conflict check
+    if (expectedMtimeMs !== undefined && stat.mtimeMs !== expectedMtimeMs) {
+      return fs.readFile(abs, 'utf8', (readErr, currentContent) => {
+        if (readErr) return res.status(500).json({ error: 'conflict_read_failed' });
+        return res.status(409).json({
+          error: 'conflict',
+          currentContent,
+          currentMtimeMs: stat.mtimeMs,
+        });
+      });
+    }
+
+    // Write
+    fs.writeFile(abs, content, 'utf8', (writeErr) => {
+      if (writeErr) return res.status(500).json({ error: 'write failed' });
+
+      // Get new mtime after write
+      fs.stat(abs, (statErr2, newStat) => {
+        const newMtime = statErr2 ? Date.now() : newStat.mtimeMs;
+        logEvent('file_write', ROOT_DIR, { path: rel });
+        res.json({ path: rel, mtimeMs: newMtime });
+      });
+    });
   });
 });
 
