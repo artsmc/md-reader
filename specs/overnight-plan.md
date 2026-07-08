@@ -397,21 +397,51 @@ engines, this is a general-purpose UI behavior relevant on every page load,
 not a rarely-used content-type-specific feature — no lazy-load-on-demand
 treatment needed here).
 
+**API verified directly against the real package** (installed `motion@12.42.2`
+in a scratch dir and read its actual `.d.ts` files, plus checked the
+official docs — do not re-derive this, it is already confirmed):
+- `import { animate } from 'motion'` — vanilla DOM build, re-exports
+  `framer-motion/dom`. Signature:
+  `animate(element: ElementOrSelector, keyframes: DOMKeyframesDefinition, options?: AnimationOptions): AnimationPlaybackControlsWithThen`.
+- **Completion detection:** the returned value has a real `.then()`
+  (Promise-like — "resolves when the animation finishes", confirmed via
+  official docs), so `await animate(el, {...}).then(...)` or
+  `animate(el, {...}).then(() => el.classList.add('hidden'))` both work —
+  this is the mechanism for the "defer `.hidden` until the animation
+  completes" pattern below.
+- **`height: "auto"` is NOT a documented/confirmed-supported animatable
+  value in this vanilla `animate()` API** (checked the official docs
+  directly — only confirmed for HTML/SVG styles, transforms, CSS
+  variables, SVG paths, colors, strings, numbers, and JS objects; no
+  mention of resolving the CSS keyword `"auto"` for layout properties).
+  **Do not attempt `animate(el, { height: "auto" })` and assume it works** —
+  use the standard, well-established technique instead: read
+  `el.scrollHeight` BEFORE the element is hidden (or immediately after
+  un-hiding it at `height: 0` / `overflow: hidden`, before starting the
+  animation) to get its natural content height in pixels, then
+  `animate(el, { height: [0, measuredPx] })` to expand or
+  `animate(el, { height: [measuredPx, 0] })` to collapse. Set
+  `height: 'auto'` (or remove the inline height) via the `.then()`
+  completion callback on EXPAND ONLY, so the element doesn't end up
+  permanently pinned to a stale pixel height if its content later
+  changes (e.g. more files added to that folder) — collapse does not need
+  this since it ends at `0` either way.
+
 Three animation targets:
 
 - **Folder expand/collapse** (sidebar tree): replace the current instant
-  show/hide of a folder's children list with a height animation (Motion
-  can animate to/from an intelligently-measured `"auto"` height). Keep the
-  underlying expand/collapse *state* logic (`expandedPaths` in
-  `StateManager`) completely unchanged — this is purely a presentational
-  wrapper around the existing toggle, not a rewrite of tree logic.
+  show/hide of a folder's children list with the scrollHeight-measured
+  animation technique above. Keep the underlying expand/collapse *state*
+  logic (`expandedPaths` in `StateManager`) completely unchanged — this is
+  purely a presentational wrapper around the existing toggle, not a
+  rewrite of tree logic.
 - **Chat panel slide-in** (Phase 9): replace the instant `.hidden` class
   toggle with a slide + fade (`transform: translateX` from off-screen to
   0, paired with opacity) on open, reversed on close. The existing
   `.hidden` class should still end up applied after the close animation
   finishes (for correctness — e.g. so it doesn't intercept clicks while
-  invisible), just deferred until the animation's completion callback
-  rather than applied instantly.
+  invisible), applied via the `.then()` completion callback described
+  above rather than instantly.
 - **Outline reveal** (Phase 6): same pattern as the chat panel — animate
   the reveal/hide of `#outline-panel` instead of an instant class toggle.
 
