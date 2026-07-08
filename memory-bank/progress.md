@@ -57,25 +57,33 @@
   `scrollHeight`-measured `animateHeightToggle()` helper in
   `domHelpers.ts`), and the chat panel's slide+fade open/close — all
   three respect `prefers-reduced-motion` via explicit `matchMedia` checks
+- Local activity logging (SQLite via `better-sqlite3`) for root switches,
+  file views, searches, quick-opens, and ask-your-docs questions; the chat
+  panel gained an onboarding empty state with sample prompts and a History
+  tab to revisit past Q&A
+- Ask-your-docs retrieval rebuilt on a synchronous heading-tree index +
+  agentic file reads instead of embeddings — the prior embedding pipeline
+  crashed the `ai-service` process outright on large roots (1,611+ files);
+  the new approach makes zero embedding calls and scales to thousands of
+  files
+- Ad-hoc file open: drag a `.md`/`.html` file in from anywhere on the
+  filesystem (or use the sidebar hamburger menu's "Open file…") to open it
+  in its own tab without it needing to be under the active root; content
+  persists to its own SQLite store across reloads, and dropped HTML gets
+  the same sandboxed-iframe-by-default protection as tree-based HTML files
 
 ## What's Left to Build
-Nothing outstanding from `specs/overnight-plan.md` — Phases 4 through 11
-are all shipped.
+Nothing outstanding from this session's own work. A further ask-your-docs
+retrieval latency improvement (batching multiple file reads per tool call)
+may be mid-flight from a concurrent session — see `specs/phase-15/` before
+assuming it's done or picking it up.
 
 ## Current Status
-Phases 1-11 shipped, gated, and interactively verified. This is an
-overnight autonomous build (user granted full autonomy, went offline) —
-see `activeContext.md`'s Current Focus for the live status and
-`specs/overnight-plan.md` for the full plan.
+Core browsing, search, diagrams, AI docs Q&A with history, activity
+logging, and ad-hoc file open are all shipped and interactively verified.
+See `activeContext.md`'s Current Focus for the latest state.
 
 ## Known Issues
-None open. Every bug found this session (across all ten completed phases)
-was found and fixed before that phase was declared done — see
-`activeContext.md`'s per-phase entries for the full list (Phase 8 is the
-only phase this session where independent follow-up testing found nothing
-beyond what the phase's own verification already caught; Phase 9's
-follow-up pass found one real Escape-priority-ordering regression and one
-uncommitted-CSS gap; Phase 10 survived an interrupted background workflow
-mid-implementation, recovered by inspecting and committing the
-already-correct working-tree diff directly rather than re-running the
-workflow — all fixed and re-verified before shipping).
+None open. Every bug found across this repo's history was found and fixed
+before being declared done — see `activeContext.md`'s Learnings and
+per-feature entries for specifics.

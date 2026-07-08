@@ -1,43 +1,29 @@
 # Active Context
 
 ## Current Focus
-**Overnight autonomous build in progress (Phases 4-11), self-approved.**
-User granted full autonomy — plan, self-approve, execute, test, validate,
-gate, commit — for six new features, then went offline for the night. Full
-plan: `specs/overnight-plan.md`. Mid-session, user came back briefly with
-live feedback three separate times: toolbar looked uncleaned and Mermaid
-diagrams were off-center/clipping in the zoom lightbox (**Phase 10**);
-then, while Phase 10 was executing, three more small items (chat panel
-close button, outline icon reads as a hamburger menu, and a request to
-replace instant show/hide flashes with real animation via motion.dev) —
-batched into **Phase 11** rather than risked as concurrent edits to the
-same files Phase 10 was still rewriting.
-
-**Phases 4-11 all done** (cross-root search, fuzzy quick-open, heading
-outline, HTML mini-browser + presentation mode, diagram-as-code,
-ask-your-docs AI panel, toolbar polish + Mermaid lightbox fix, chat close
-button + outline icon + Motion animations). The full overnight plan
-(`specs/overnight-plan.md`, Phases 4-11) is now complete. This project
-also now has its own root `CLAUDE.md`
-(created during Phase 4, unprompted but accurate — see git history, kept
-up to date each phase since) with an endpoints table, module graph,
-localStorage key ownership table, and CSS conventions; it loads
-automatically for every subsequent phase's agents and is the fastest way
-to get oriented, faster than re-reading this file.
+md-reader is now a fairly complete local markdown/HTML browser: sidebar
+tree with tabs, Visual/Raw view toggle, Mermaid/Graphviz/D2 diagram
+rendering with a shared zoom lightbox, cross-file and cross-root search,
+fuzzy quick-open (Ctrl/Cmd+P), a heading outline/TOC panel, an HTML
+mini-browser + presentation mode (sandboxed by default), runtime root
+switching with a pinned/recent-history autocomplete picker, PWA
+installability, an ask-your-docs AI chat panel (backed by an isolated
+`ai-service/` subprocess) with onboarding and question history, local
+activity logging to SQLite, and ad-hoc drag-and-drop file open (files from
+outside the active root, persisted to their own SQLite store) via a new
+sidebar hamburger menu. See `CLAUDE.md` at the repo root for the current
+module graph, endpoint table, and localStorage key ownership — it's kept
+up to date and is faster to read than this file's full history.
 
 **Quick-open is markdown-only by design** (`GET /api/all-files` reuses
 `collectMdFiles`, same as content search) — do not expect `.ts`/other
 source files to appear in it; that's the documented scope, not a bug.
 
-Phases run strictly sequentially (4→5→6→7→8→9), never concurrently, because
-4/5/6/7 all touch `server.js` and/or `src/app.ts` — concurrent-agent edits
-to the same file is the one proven failure mode from Phase 2/3. Each phase
-gates on: lint/tsc/build clean, `agent-browser` interactive validation,
-memory bank updated, committed — before the next phase starts.
-
-If a phase hits a genuine blocker: document it here under Blockers, move to
-the next phase rather than stalling. Do not burn the whole night on one
-item.
+**This repo has repeatedly seen multiple concurrent Claude Code sessions
+working on it at once** (see Learnings below for specific incidents) —
+before starting new work, check `git log --oneline -10` and `git status`
+for changes you didn't make, and re-read this file if an edit is rejected
+as "modified since read."
 
 ## Feature summary (see specs/overnight-plan.md for full detail)
 - **Phase 4:** Cross-root search — new `/api/search-multi`, searches
@@ -457,9 +443,64 @@ and interactively verified as of the end of Phase 3.
   treatment" instruction since it's used on every page, not per
   content-type like Phase 8's diagram engines).
 
+**Activity logging + chat history.** Every meaningful action (root
+switches, file views, searches, ask-your-docs questions, quick-opens) is
+now logged to a local SQLite database (`activityDb.js`,
+`data/activity.sqlite3`, via `better-sqlite3`). The ask-your-docs chat
+panel gained a proper onboarding empty state (explainer + four
+click-to-submit sample prompts) and a History tab (`chatHistory.ts`) that
+lists and replays past questions/answers via `GET`/`DELETE
+/api/ask-history`, so a question asked earlier is no longer lost on reload
+or root switch. (`specs/phase-12/`)
+
+**Ask-your-docs retrieval rebuilt on heading-tree navigation, not
+embeddings.** The original embedding-based retrieval (chunk + batch-embed
+the whole corpus via `titan-embed-text-v2`, cosine-similarity top-5)
+crashed the `ai-service` process outright on a real 1,611-file root, with
+no logged error (Node's unhandled-rejection default silently killed the
+process). Replaced with a synchronous heading-tree index (`tree.ts`,
+~100-300ms even for thousands of files, zero LLM/embedding calls) rendered
+as a compact outline in the agent's prompt; the agent now actively decides
+which files to read via its existing `readDocFile` tool instead of
+receiving pre-chunked passages, with an 8-file soft budget per question.
+`process.on('uncaughtException'/'unhandledRejection', ...)` handlers were
+added so any future crash is at least logged instead of silent. Zero
+embedding calls now hit LiteLLM at index or query time. (`specs/phase-13/`)
+
+**Ad-hoc file open (drag-and-drop / file picker) with SQLite
+persistence.** Users can drag a `.md`/`.markdown`/`.html`/`.htm` file in
+from anywhere on their filesystem (or pick one via a new hamburger-menu
+"Open file…" action) and have it open in its own tab, without the file
+needing to live under the active root or appear in the file tree. Content
+is read entirely client-side (`FileReader`) with no server round-trip
+through `resolveSafe()`/the root — the whole point is the file isn't under
+the root — and persisted to a new `data/adhoc.sqlite3` database
+(`adhocDb.js`, mirrors the existing `activityDb.js` pattern) so ad-hoc
+tabs survive a page reload; closing a tab just removes it from the
+open-tabs list, a separate trash-icon action deletes the underlying
+record. Dropped HTML gets the exact same sandboxed-iframe-by-default +
+explicit "Enable scripts" trust banner as tree-based HTML files (via a new
+`srcdoc`-based rendering path in `htmlViewer.ts`, since dropped content has
+no server path to point an iframe `src` at) — untrusted dropped content is
+never auto-executed. A new hamburger button at the far-left of the sidebar
+header holds both "Switch project/root…" and "Open file…", alongside the
+existing project-name/filter/refresh header row. Root-switching now
+correctly preserves ad-hoc tabs (and the active ad-hoc tab, if any) while
+still clearing tree-based tabs. (`specs/phase-14/`)
+
+**In progress, not yet verified here:** a further ask-your-docs latency
+improvement (batching multiple file reads into one tool call instead of
+one sequential LLM round-trip per file) has one commit landed (`750a9ca`)
+but its spec docs and an `ai-service/src/agent.ts` change were still
+sitting uncommitted as of this note — most likely a concurrent session's
+work still in flight. (`specs/phase-15/`, if present)
+
 ## Next Steps
-None — Phases 4-11, the entire `specs/overnight-plan.md` scope, are
-complete, gated, and committed.
+Nothing outstanding from this session's own work. A further ask-your-docs
+retrieval latency improvement (batching multiple file reads into one tool
+call) may still be in flight from a concurrent session — check
+`specs/phase-15/` and `git log` before assuming it's finished, or picking
+it up yourself.
 
 ## Blockers
 None currently.
@@ -600,3 +641,25 @@ None currently.
   before any memory-bank edit, expect an occasional stale-read error from
   the other session's own concurrent write, which just means: re-read and
   retry, don't assume corruption.
+- **A function that mutates shared state as a side effect (e.g. an
+  `openXFile()` that sets `currentPath` as part of "open this") is unsafe
+  to call in a loop over multiple items when only one of them should
+  "win."** Startup rehydration of persisted ad-hoc tabs needed to loop over
+  every open ad-hoc tab to repopulate its content cache, but naively
+  calling the same "make this the active tab" function for each one left
+  `currentPath` pointing at whichever tab happened to be last in the loop —
+  silently overriding whatever was actually persisted as current (which
+  could have been a different tab entirely). Fixed by capturing the true
+  original value before the loop and explicitly restoring it afterward.
+  Any future startup-rehydration code that reuses a single-item "this is
+  now the current thing" setter across multiple items should apply the
+  same pattern.
+- **A shared reset function needs re-auditing every time a new category of
+  "thing that shouldn't be reset" is introduced.** `resetStateForRootChange()`
+  unconditionally wiped `openTabs`/`currentPath` on every root switch —
+  correct when every tab was root-scoped, but silently wrong once
+  root-independent ad-hoc tabs existed, since it would drop them from the
+  tab bar even though their cached content survived. Found by reading the
+  function directly before relying on it, not by testing after the fact —
+  worth a deliberate check any time a new tab/data category is added to a
+  codebase with an existing "reset everything" function.

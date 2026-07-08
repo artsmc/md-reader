@@ -32,6 +32,8 @@ switcher modal (persisted to `localStorage`, applied via `POST /api/root`).
 - `marked` / `turndown` — markdown ⇄ HTML conversion
 - `mermaid` / `svg-pan-zoom` — diagram rendering and interaction
 - `vite` — dev-time module transform + HMR, production bundling
+- `better-sqlite3` — local SQLite persistence (`data/activity.sqlite3` for
+  activity logging, `data/adhoc.sqlite3` for ad-hoc file content)
 
 ## Constraints
 - Single-user, localhost-only — no auth, no multi-tenancy, endpoints like
