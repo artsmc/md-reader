@@ -84,3 +84,37 @@ export function buildTrustBanner(onEnable: () => void): HTMLElement {
 export function hideTrustBanner(banner: HTMLElement): void {
   banner.classList.add('hidden');
 }
+
+/**
+ * Creates a scripts-ENABLED iframe for `path` and appends it to `container`.
+ *
+ * Used only by presentation mode (see app.ts's `openPresentation()`), never
+ * by normal tab viewing. Presenting a file is an explicit, one-off choice to
+ * trust it enough to run its own embedded navigation JS (a reveal.js/Marp
+ * export is useless full-screen without that JS running) - so, unlike
+ * `render()`, this defaults to `allow-scripts` rather than requiring an
+ * opt-in click through the trust banner. The choice is still scoped to this
+ * one presentation session: exiting and re-entering presentation mode (or
+ * just opening the file normally) starts over at sandboxed, same as
+ * `render()`.
+ */
+export function renderForPresentation(path: string, container: HTMLElement): HTMLIFrameElement {
+  const iframe = document.createElement('iframe');
+  iframe.className = 'html-viewer-frame html-presentation-frame';
+  iframe.sandbox.value = SCRIPTS_ENABLED;
+  iframe.src = buildSrc(path);
+  container.appendChild(iframe);
+  return iframe;
+}
+
+/**
+ * Builds the plain-language note shown while presenting an HTML file,
+ * explaining why scripts are enabled by default in this mode (unlike normal
+ * viewing) - see `renderForPresentation()`'s doc comment for the rationale.
+ */
+export function buildPresentationNote(): HTMLElement {
+  const note = document.createElement('div');
+  note.className = 'html-presentation-note';
+  note.textContent = 'Presenting with scripts enabled - trusted decks like reveal.js/Marp exports need their own JS to navigate.';
+  return note;
+}

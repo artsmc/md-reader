@@ -793,9 +793,9 @@ function splitIntoSlides(raw: string): string[] {
 
 // "Present" toolbar button - created dynamically (like outline-toggle above)
 // rather than added to index.html, so this feature's whole footprint lives
-// in this one module. Visible only for markdown tabs with real content;
-// hidden for HTML tabs (Task 7's concern) and for the "Could not load
-// file" error state.
+// in this one module. Visible for markdown tabs with real content, and for
+// HTML tabs (Task 7 - presenting a pre-built HTML deck full-screen); hidden
+// only for the "Could not load file" markdown error state.
 const presentBtn = document.createElement('button');
 presentBtn.id = 'present-btn';
 presentBtn.className = 'hidden';
@@ -806,7 +806,12 @@ toolbarEl.appendChild(presentBtn);
 /** Shows/hides the Present button based on the active tab's file type and load state. */
 function updatePresentButtonVisibility(): void {
   const { currentPath, currentRaw } = state.getState();
-  const canPresent = !!currentPath && !/\.html?$/i.test(currentPath) && currentRaw !== null;
+  if (!currentPath) {
+    presentBtn.classList.add('hidden');
+    return;
+  }
+  const isHtml = /\.html?$/i.test(currentPath);
+  const canPresent = isHtml || currentRaw !== null;
   presentBtn.classList.toggle('hidden', !canPresent);
 }
 
@@ -841,6 +846,7 @@ presentationControlsEl.appendChild(presentationNextBtn);
 lightboxToolbarEl.insertBefore(presentationControlsEl, lightboxToolbarEl.firstChild);
 
 let presentationActive = false;
+let presentationKind: 'markdown' | 'html' | null = null;
 let presentationSlides: string[] = [];
 let presentationIndex = 0;
 
@@ -856,26 +862,54 @@ function renderPresentationSlide(): void {
   presentationNextBtn.disabled = presentationIndex >= presentationSlides.length - 1;
 }
 
+/**
+ * Presents `currentPath` as a full-screen HTML deck, reusing the same
+ * `/raw-html` iframe route normal viewing uses but with `allow-scripts`
+ * enabled by default (see htmlViewer.renderForPresentation's doc comment
+ * for the rationale) - a plain-language note explains the difference to the
+ * user. No slide nav controls: an HTML deck (e.g. reveal.js/Marp export)
+ * drives its own navigation via its embedded JS, which is exactly what
+ * enabling scripts unlocks.
+ */
+function openHtmlPresentation(path: string): void {
+  lightboxCanvasEl.replaceChildren();
+  const note = htmlViewer.buildPresentationNote();
+  lightboxCanvasEl.appendChild(note);
+  htmlViewer.renderForPresentation(path, lightboxCanvasEl);
+
+  presentationControlsEl.classList.add('hidden');
+}
+
 function openPresentation(): void {
   const { currentPath, currentRaw } = state.getState();
-  if (!currentPath || /\.html?$/i.test(currentPath) || currentRaw === null) return;
+  if (!currentPath) return;
 
-  presentationSlides = splitIntoSlides(currentRaw);
-  presentationIndex = 0;
+  const isHtml = /\.html?$/i.test(currentPath);
+  if (!isHtml && currentRaw === null) return;
+
   presentationActive = true;
+  presentationKind = isHtml ? 'html' : 'markdown';
 
   zoomInBtn.classList.add('hidden');
   zoomOutBtn.classList.add('hidden');
   zoomResetBtn.classList.add('hidden');
-  presentationControlsEl.classList.remove('hidden');
 
   lightboxEl.classList.add('open');
   lightboxEl.classList.add('presentation-mode');
-  renderPresentationSlide();
+
+  if (isHtml) {
+    openHtmlPresentation(currentPath);
+  } else {
+    presentationSlides = splitIntoSlides(currentRaw as string);
+    presentationIndex = 0;
+    presentationControlsEl.classList.remove('hidden');
+    renderPresentationSlide();
+  }
 }
 
 function exitPresentation(): void {
   presentationActive = false;
+  presentationKind = null;
   presentationSlides = [];
   presentationIndex = 0;
 
@@ -925,7 +959,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (!presentationActive) return;
+  if (!presentationActive || presentationKind !== 'markdown') return;
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
     e.preventDefault();
     goToNextSlide();
