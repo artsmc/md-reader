@@ -206,8 +206,9 @@ export class DirPickerManager {
       // Discard response if counter changed (prevent stale renders)
       if (generation !== this._generation) return;
 
-      // Only render if dropdown is still open (modal not closed before fetch resolved)
-      if (!this.isDropdownOpen()) return;
+      // Only render if the modal is still open (guards against a stale
+      // response resolving after the user already closed the modal)
+      if (this._modalEl.classList.contains('hidden')) return;
 
       const recent = this.readHistory();
       this.renderDropdown(recent, nearby.slice(0, MAX_NEARBY));
