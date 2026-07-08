@@ -414,7 +414,8 @@ const outlineToggleBtn = document.createElement('button');
 outlineToggleBtn.id = 'outline-toggle';
 outlineToggleBtn.className = 'icon-btn';
 outlineToggleBtn.title = 'Show/hide outline';
-outlineToggleBtn.textContent = '≡';
+outlineToggleBtn.innerHTML =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="9" y2="18"></line></svg>';
 toolbarViewClusterEl.appendChild(outlineToggleBtn);
 
 outlineToggleBtn.addEventListener('click', (e) => {

@@ -1263,6 +1263,42 @@ html, body {
   display: none;
 }
 
+/* Sticky header — mirrors .outline-header/.outline-title */
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.chat-title {
+  font-size: 14px;
+  color: var(--text-dim);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Close affordance — mirrors .tab-close */
+.chat-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.chat-close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+
 /* Scrollable message list — fills all space above the input row */
 #chat-messages {
   flex: 1;

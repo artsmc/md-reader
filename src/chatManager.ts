@@ -34,6 +34,24 @@ export class ChatManager {
 
   /** Injects the panel DOM and attaches every event listener, including the toolbar toggle. */
   public init(): void {
+    const header = document.createElement('div');
+    header.className = 'chat-header';
+
+    const title = document.createElement('span');
+    title.className = 'chat-title';
+    title.textContent = 'Ask your docs';
+    header.appendChild(title);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'chat-close';
+    closeBtn.title = 'Close';
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => this.close());
+    header.appendChild(closeBtn);
+
+    this._panelEl.appendChild(header);
+
     this._messagesEl = document.createElement('div');
     this._messagesEl.id = 'chat-messages';
     this._panelEl.appendChild(this._messagesEl);
