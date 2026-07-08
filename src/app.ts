@@ -84,12 +84,28 @@ const viewModeManager = new ViewModeManager(state, renderingEngine);
 
 // Outline panel: a second tree-like nav element, sibling of the file tree
 // (Phase 6). Built up here rather than in index.html since OutlineManager
-// only needs a container element to own, not any particular markup.
+// only needs a container element to own, not any particular markup. The
+// title header lives OUTSIDE the element passed to OutlineManager, since
+// render()/clear() both do panelEl.innerHTML = '' - a header inside that
+// same element would be wiped on every rebuild.
 const outlinePanelEl = document.createElement('div');
 outlinePanelEl.id = 'outline-panel';
 outlinePanelEl.className = 'outline-panel hidden';
+
+const outlineHeaderEl = document.createElement('div');
+outlineHeaderEl.className = 'outline-header';
+const outlineTitleEl = document.createElement('span');
+outlineTitleEl.className = 'outline-title';
+outlineTitleEl.textContent = 'Outline';
+outlineHeaderEl.appendChild(outlineTitleEl);
+outlinePanelEl.appendChild(outlineHeaderEl);
+
+const outlineContentEl = document.createElement('div');
+outlineContentEl.className = 'outline-content';
+outlinePanelEl.appendChild(outlineContentEl);
+
 sidebarEl.appendChild(outlinePanelEl);
-const outlineManager = new OutlineManager(outlinePanelEl);
+const outlineManager = new OutlineManager(outlineContentEl);
 
 const copyPopover = new CopyPopoverManager(state, {
   popoverEl: requireEl('copy-popover'),

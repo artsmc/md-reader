@@ -9,8 +9,8 @@ A local markdown browser that serves `.md` files from a configurable root direct
 ## Commands
 
 ```bash
-# Run the server (serves on http://127.0.0.1:4400 by default)
-npm start
+# Run the development server (Express + Vite middleware, HMR enabled)
+npm run dev   # alias: npm start
 
 # Type-check TypeScript (no emit)
 npm run type-check
@@ -48,6 +48,8 @@ Environment variables: `MD_READER_ROOT` (default `/home/artsmc/applications`), `
 | `GET /api/search?q=` | Full-text substring search across current root, max 50 results |
 | `GET /api/search-multi?q=&roots=` | Same search fanned out to multiple roots (comma-separated absolute paths), results tagged with `root` field |
 | `GET /api/nearby-dirs?path=` | Filesystem directory autocomplete for the root picker |
+| `GET /api/all-files` | Flat list of all `.md` files (used by the quick-open palette) |
+| `GET /assets/*` | Serve images/assets referenced from markdown (narrow extension whitelist) |
 
 ### Frontend module graph
 
@@ -62,6 +64,8 @@ viewModes.ts      → state, rendering
 searchManager.ts  → state, domHelpers
 copyPopover.ts    → state, domHelpers
 dirPicker.ts      (standalone — no src imports)
+paletteManager.ts (standalone — no src imports)
+outlineManager.ts (standalone — no src imports)
 app.ts            → all of the above
 ```
 
@@ -75,7 +79,9 @@ app.ts            → all of the above
 - **`copyPopover.ts` / `CopyPopoverManager`** — Selection tracking and copy-as-markdown popover.
 - **`dirPicker.ts` / `DirPickerManager`** — Root directory modal with autocomplete dropdown backed by `/api/nearby-dirs`. Reads/writes `md-reader-dir-history` and `md-reader-dir-pins` in `localStorage`.
 - **`domHelpers.ts`** — Pure utility functions (tree filter recursion, ancestor expansion, clipboard, attribute escaping). Shared by multiple managers; never instantiated.
-- **`app.ts`** — Wires all managers together, owns the sidebar tree DOM, folder-visibility panel, tab bar, and Mermaid lightbox. Registers the service worker.
+- **`paletteManager.ts` / `PaletteManager`** — Quick-open palette (Ctrl/Cmd+P). Fetches `/api/all-files` once per open, then fuzzy-filters client-side. Accepts a `navigateTo` callback injected by `app.ts`. Escape is NOT handled locally — it defers to app.ts's centralized Escape priority chain via `isOpen()`, mirroring `dirPicker.ts`'s convention.
+- **`outlineManager.ts` / `OutlineManager`** — Heading outline/TOC panel (Phase 6). `buildOutline(contentRoot)` walks `h1–h6` in the live DOM and returns a nested `OutlineEntry[]` tree. `render(entries)` produces nested `<ul class="outline-list">` / `<li class="outline-item">` / `<button class="outline-entry outline-level-{1-6}">` DOM; empty state uses `<div class="outline-empty">`. `clear()` must be called on every tab switch and view-mode change. Always called after the rendered element is inserted into the live DOM — heading elements must be real scroll targets.
+- **`app.ts`** — Wires all managers together, owns the sidebar tree DOM, folder-visibility panel, tab bar, and Mermaid lightbox. Registers the service worker. The outline panel (`#outline-panel`) is dynamically appended to `#sidebar` by `app.ts`; it is not in `index.html`.
 
 ### Static assets
 
@@ -97,7 +103,7 @@ app.ts            → all of the above
 
 ## Specs
 
-Feature specs live in `specs/`. Each phase has its own subdirectory (`specs/phase-4/`, etc.) with a `task-list.md`. The master overnight plan is `specs/overnight-plan.md`. Planned phases 5–9 add: fuzzy quick-open palette, heading outline/TOC, HTML mini-browser, diagram-as-code, and ask-your-docs (Mastra + LiteLLM).
+Feature specs live in `specs/`. Each phase has its own subdirectory (`specs/phase-{n}/`) with a `task-list.md`. The master overnight plan is `specs/overnight-plan.md`. Task-update reports go in `specs/phase-{n}/planning/task-updates/` (or the equivalent subdirectory noted in the task list). Planned phases 7–9 add: HTML mini-browser, diagram-as-code, and ask-your-docs (Mastra + LiteLLM).
 
 ## Key constraints
 
