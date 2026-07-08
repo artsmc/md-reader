@@ -8,8 +8,8 @@
 
 const HISTORY_KEY = 'md-reader-dir-history';
 const MAX_RECENT = 10;
-const _DEBOUNCE_MS = 200;
-const _MAX_NEARBY = 20;
+const DEBOUNCE_MS = 200;
+const MAX_NEARBY = 20;
 
 /**
  * Owns directory selection history and autocomplete state for the root
@@ -18,10 +18,202 @@ const _MAX_NEARBY = 20;
 export class DirPickerManager {
   private _inputEl: HTMLInputElement;
   private _modalInnerEl: HTMLElement;
+  private _dropdownEl: HTMLElement | null = null;
+  private _debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private _activeIndex: number = -1;
 
   constructor(inputEl: HTMLInputElement, modalInnerEl: HTMLElement) {
     this._inputEl = inputEl;
     this._modalInnerEl = modalInnerEl;
+  }
+
+  /**
+   * Injects dropdown element into modalInnerEl and attaches all event listeners.
+   * Wires focus, input, keydown, and document click handlers.
+   */
+  public init(): void {
+    // Create and inject dropdown element
+    this._dropdownEl = document.createElement('div');
+    this._dropdownEl.id = 'root-dir-dropdown';
+    this._dropdownEl.className = 'hidden';
+    this._modalInnerEl.appendChild(this._dropdownEl);
+
+    // Focus: show recent directories
+    this._inputEl.addEventListener('focus', () => {
+      this.showRecent();
+    });
+
+    // Input: debounced fetchNearby or showRecent
+    this._inputEl.addEventListener('input', () => {
+      if (this._debounceTimer) clearTimeout(this._debounceTimer);
+
+      const value = this._inputEl.value.trim();
+      if (value === '') {
+        this.showRecent();
+      } else {
+        this._debounceTimer = setTimeout(() => {
+          void this.fetchNearby(value);
+        }, DEBOUNCE_MS);
+      }
+    });
+
+    // Keydown: arrow keys, Enter, Escape
+    this._inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const items = this._dropdownEl?.querySelectorAll('.dir-suggestion');
+        if (items && items.length > 0) {
+          this._activeIndex = (this._activeIndex + 1) % items.length;
+          this.updateActiveHighlight(items);
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const items = this._dropdownEl?.querySelectorAll('.dir-suggestion');
+        if (items && items.length > 0) {
+          this._activeIndex = (this._activeIndex - 1 + items.length) % items.length;
+          this.updateActiveHighlight(items);
+        }
+      } else if (e.key === 'Enter') {
+        if (this._activeIndex >= 0 && this.isDropdownOpen()) {
+          const items = this._dropdownEl?.querySelectorAll('.dir-suggestion');
+          if (items) {
+            const item = items[this._activeIndex] as HTMLElement | undefined;
+            if (item && item.dataset.path) {
+              this._inputEl.value = item.dataset.path;
+              this.closeDropdown();
+              e.preventDefault();
+            }
+          }
+        }
+      }
+      // Escape is handled by app.ts via Escape handler coordination
+    });
+
+    // Document click (capture phase): close dropdown on click-outside
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (
+          this.isDropdownOpen() &&
+          e.target instanceof Node &&
+          !this._modalInnerEl.contains(e.target)
+        ) {
+          this.closeDropdown();
+        }
+      },
+      true, // capture phase
+    );
+  }
+
+  /**
+   * Renders the dropdown with recent and nearby directories.
+   * Clears and rebuilds dropdown innerHTML. Only renders sections with content.
+   * Resets activeIndex to -1.
+   */
+  private renderDropdown(recent: string[], nearby: string[]): void {
+    if (!this._dropdownEl) return;
+
+    this._dropdownEl.innerHTML = '';
+    this._activeIndex = -1;
+
+    // Render Recent section
+    if (recent.length > 0) {
+      const recentGroup = document.createElement('div');
+      recentGroup.className = 'dir-suggestion-group';
+      recentGroup.textContent = 'Recent';
+      this._dropdownEl.appendChild(recentGroup);
+
+      for (const dir of recent) {
+        const btn = document.createElement('button');
+        btn.className = 'dir-suggestion';
+        btn.dataset.path = dir;
+        btn.textContent = dir;
+        btn.addEventListener('click', () => {
+          this._inputEl.value = dir;
+          this.closeDropdown();
+        });
+        this._dropdownEl.appendChild(btn);
+      }
+    }
+
+    // Render Nearby section
+    if (nearby.length > 0) {
+      const nearbyGroup = document.createElement('div');
+      nearbyGroup.className = 'dir-suggestion-group';
+      nearbyGroup.textContent = 'Nearby';
+      this._dropdownEl.appendChild(nearbyGroup);
+
+      for (const dir of nearby) {
+        const btn = document.createElement('button');
+        btn.className = 'dir-suggestion';
+        btn.dataset.path = dir;
+        btn.textContent = dir;
+        btn.addEventListener('click', () => {
+          this._inputEl.value = dir;
+          this.closeDropdown();
+        });
+        this._dropdownEl.appendChild(btn);
+      }
+    }
+
+    // Show dropdown if it has content
+    if (recent.length > 0 || nearby.length > 0) {
+      this._dropdownEl.classList.remove('hidden');
+    } else {
+      this._dropdownEl.classList.add('hidden');
+    }
+  }
+
+  /**
+   * Shows recent directories from localStorage.
+   * Reads history, renders dropdown with recent dirs only, toggles .hidden class.
+   */
+  private showRecent(): void {
+    const recent = this.readHistory();
+    this.renderDropdown(recent, []);
+  }
+
+  /**
+   * Fetches nearby directories from the server for the given path.
+   * On success, renders merged dropdown (recent + nearby).
+   * On error, closes dropdown silently.
+   */
+  private async fetchNearby(path: string): Promise<void> {
+    try {
+      const url = new URL('/api/nearby-dirs', window.location.origin);
+      url.searchParams.set('path', path);
+
+      const res = await fetch(url.toString());
+      if (!res.ok) {
+        this.closeDropdown();
+        return;
+      }
+
+      const data = (await res.json()) as { dirs?: string[] };
+      const nearby = data.dirs ?? [];
+
+      // Only render if dropdown is still open (modal not closed before fetch resolved)
+      if (!this.isDropdownOpen()) return;
+
+      const recent = this.readHistory();
+      this.renderDropdown(recent, nearby.slice(0, MAX_NEARBY));
+    } catch {
+      // Network error or parse error - close dropdown silently
+      this.closeDropdown();
+    }
+  }
+
+  /**
+   * Updates the active highlight on the given list of suggestion buttons.
+   */
+  private updateActiveHighlight(items: NodeListOf<Element>): void {
+    items.forEach((item, idx) => {
+      if (idx === this._activeIndex) {
+        item.classList.add('active');
+      } else {
+        item.classList.remove('active');
+      }
+    });
   }
 
   /**
@@ -41,29 +233,29 @@ export class DirPickerManager {
     this.writeHistory(capped);
   }
 
-  /** Initializes the directory picker UI (stub). */
-  public init(): void {
-    // TODO: Wire up input change handlers with DEBOUNCE_MS delay, display dropdown with MAX_NEARBY results
-    void _DEBOUNCE_MS;
-    void _MAX_NEARBY;
-    void this._inputEl;
-    void this._modalInnerEl;
-  }
-
-  /** Checks if the autocomplete dropdown is currently open (stub). */
+  /** Returns true when the suggestion dropdown is currently visible. */
   public isDropdownOpen(): boolean {
-    // TODO: Check dropdown visibility state
-    return false;
+    return this._dropdownEl !== null && !this._dropdownEl.classList.contains('hidden');
   }
 
-  /** Closes the autocomplete dropdown (stub). */
+  /** Hides the dropdown and resets keyboard highlight index. */
   public closeDropdown(): void {
-    // TODO: Hide dropdown, clear focus
+    if (this._dropdownEl) {
+      this._dropdownEl.classList.add('hidden');
+    }
+    this._activeIndex = -1;
   }
 
-  /** Resets the picker to its initial state (stub). */
+  /**
+   * Clears any pending debounce timer and closes the dropdown.
+   * Call this when the modal is shown (reset) or hidden.
+   */
   public reset(): void {
-    // TODO: Clear input, close dropdown, reset internal state
+    if (this._debounceTimer) {
+      clearTimeout(this._debounceTimer);
+      this._debounceTimer = null;
+    }
+    this.closeDropdown();
   }
 
   /**
