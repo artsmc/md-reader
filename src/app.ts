@@ -15,6 +15,7 @@ import { ViewModeManager } from './viewModes';
 import { CopyPopoverManager } from './copyPopover';
 import { SearchManager } from './searchManager';
 import { DirPickerManager } from './dirPicker';
+import { PaletteManager } from './paletteManager';
 import { expandAncestors } from './domHelpers';
 
 interface TreeNode {
@@ -70,6 +71,7 @@ const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popo
 if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
 
 const dirPicker = new DirPickerManager(rootInputEl, requireEl('root-input-wrap'));
+const palette = new PaletteManager(document.body, (path) => navigateToFile(path));
 
 const state = new StateManager();
 state.loadPersisted();
@@ -638,6 +640,7 @@ copyPopover.init();
 
 async function init(): Promise<void> {
   dirPicker.init();
+  palette.init();
 
   // Task 9: Restore persisted root directory before loading the tree.
   // If the saved rootDir is non-empty, attempt to re-apply it on the server.
