@@ -1,10 +1,66 @@
 # Active Context
 
 ## Current Focus
-No feature currently in flight. The three-phase runtime root-switcher
-feature (dynamic root switching → autocomplete picker → pin/remove/error-
-state polish) is complete, committed, and interactively verified. Next
-feature work is unscoped — pick up whatever the user asks for next.
+**Overnight autonomous build in progress (Phases 4-9), self-approved.** User
+granted full autonomy — plan, self-approve, execute, test, validate, gate,
+commit — for six new features, then went offline for the night. Full plan:
+`specs/overnight-plan.md`. Do not wait for user confirmation on scope or
+architecture decisions already made in that plan; they are final unless the
+user revisits them. Task tracker: tasks #12-17 (one per phase, 4 through 9).
+
+Phases run strictly sequentially (4→5→6→7→8→9), never concurrently, because
+4/5/6/7 all touch `server.js` and/or `src/app.ts` — concurrent-agent edits
+to the same file is the one proven failure mode from Phase 2/3. Each phase
+gates on: lint/tsc/build clean, `agent-browser` interactive validation,
+memory bank updated, committed — before the next phase starts.
+
+If a phase hits a genuine blocker: document it here under Blockers, move to
+the next phase rather than stalling. Do not burn the whole night on one
+item.
+
+## Feature summary (see specs/overnight-plan.md for full detail)
+- **Phase 4:** Cross-root search — new `/api/search-multi`, searches
+  pinned+recent roots, groups results by root.
+- **Phase 5:** Fuzzy quick-open (Ctrl+P) — new `/api/all-files`, client-side
+  fzf-style scoring, new `paletteManager.ts`.
+- **Phase 6:** Heading outline/TOC — frontend-only, extracts h1-h6 from
+  rendered DOM, new `outlineManager.ts`, click-to-scroll.
+- **Phase 7:** HTML mini-browser + presentation mode — tree shows `.html`
+  files too, sandboxed iframe (scripts off by default, explicit trust
+  toggle), `---`-delimited markdown slides + raw HTML deck presentation,
+  reuses existing lightbox chrome.
+- **Phase 8:** Diagram-as-code — D2 + Graphviz via WASM (both fully
+  client-side, no network/JVM dependency). **PlantUML explicitly excluded**
+  — its standard renderers need a JVM or a public server round-trip, wrong
+  for a local tool reading potentially sensitive docs.
+- **Phase 9:** Ask-your-docs AI panel — isolated `ai-service/` subdir (own
+  `package.json`, does not bloat the core app's dependencies), Mastra agent
+  + `titan-embed-text-v2` real vector retrieval (not keyword stuffing) via
+  LiteLLM sandbox, model routing cheap-by-default
+  (haiku/gemini-flash-lite) with escalation to sonnet-4.5. One new
+  `POST /api/ask` proxy route in `server.js`; core app has zero new deps
+  and degrades gracefully if `ai-service` isn't running. Explicitly scoped
+  as an MVP foundation for the user's stated future vision ("render live
+  specs from living code") — that broader vision is NOT built tonight.
+
+**Credentials:** `LITELLM_API_KEY`/`LITELLM_BASE_URL` copied from
+`/home/artsmc/applications/piee/deepaccess2/agent-layer/.env` into this
+project's own gitignored `.env`, verified reachable (model roster confirmed
+via `GET /v1/models`). Deliberately did NOT copy that file's AWS GovCloud
+SSO credentials, RDS/database passwords, or S3/Bedrock config — user asked
+specifically for "inference keys," and that file's other secrets belong to
+an unrelated, more sensitive system (a GovCloud compliance-adjacent app).
+The LiteLLM key must stay server-side in `ai-service`'s process env — never
+serialize it into a response the frontend can read.
+
+---
+
+*(Prior state, before the overnight directive, preserved below for
+continuity once Phases 4-9 land.)*
+
+Three-phase runtime root-switcher feature (dynamic root switching →
+autocomplete picker → pin/remove/error-state polish) is complete, committed,
+and interactively verified as of the end of Phase 3.
 
 ## Recent Changes
 - **Phase 1 (done):** Runtime root-directory switching — `POST /api/root`,
