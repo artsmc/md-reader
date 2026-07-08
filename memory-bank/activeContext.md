@@ -298,6 +298,14 @@ and interactively verified as of the end of Phase 3.
   but had never actually been committed — caught by `git status` showing
   it still unstaged, same class of gap as Phase 7's Task 8 CSS. Committed
   alongside the Escape-order fix.
+  **Independently re-verified after the above fixes landed** (my own pass,
+  separate from the phase's own verification wave): asked a real question
+  through the actual chat UI (not just the API) and got a correct, sourced
+  answer citing the right files; confirmed the fixed 3-layer Escape order
+  holds precisely — dropdown open + chat open + root modal open, three
+  separate Escape presses closed dropdown, then chat, then modal, one at a
+  time, no double-closes or skips. Found nothing beyond what the phase's
+  own verification had already caught and fixed.
 
 ## Next Steps
 Phase 10 (toolbar UX polish + Mermaid lightbox off-center/clipping fix —
