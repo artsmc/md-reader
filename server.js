@@ -105,6 +105,17 @@ app.get('/api/tree', (req, res) => {
   res.json({ root: ROOT_DIR, tree: buildTree(ROOT_DIR) });
 });
 
+app.get('/api/all-files', (req, res) => {
+  const files = [];
+  collectMdFiles(ROOT_DIR, files);
+  res.json({
+    files: files.map((abs) => ({
+      path: path.relative(ROOT_DIR, abs),
+      name: path.basename(abs),
+    })),
+  });
+});
+
 app.get('/api/file', (req, res) => {
   const rel = req.query.path;
   if (typeof rel !== 'string' || !rel.toLowerCase().endsWith('.md')) {
