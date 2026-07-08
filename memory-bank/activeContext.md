@@ -8,12 +8,16 @@ commit — for six new features, then went offline for the night. Full plan:
 architecture decisions already made in that plan; they are final unless the
 user revisits them. Task tracker: tasks #12-17 (one per phase, 4 through 9).
 
-**Phases 4-5 done** (cross-root search, fuzzy quick-open). **Phase 6 next**
-(heading outline). This project also now has its own root `CLAUDE.md`
-(created during Phase 4, unprompted but accurate — see git history) with an
-endpoints table, module graph, localStorage key ownership table, and CSS
-conventions; it loads automatically for every subsequent phase's agents and
-is the fastest way to get oriented, faster than re-reading this file.
+**Phases 4-6 done** (cross-root search, fuzzy quick-open, heading outline).
+**Phase 7 next** (HTML mini-browser + presentation mode) — this is the
+highest-risk remaining phase before Phase 9, since it changes
+`FileManager.openFile()`, which every tab interaction in the app flows
+through. This project also now has its own root `CLAUDE.md` (created
+during Phase 4, unprompted but accurate — see git history, kept up to date
+each phase since) with an endpoints table, module graph, localStorage key
+ownership table, and CSS conventions; it loads automatically for every
+subsequent phase's agents and is the fastest way to get oriented, faster
+than re-reading this file.
 
 **Quick-open is markdown-only by design** (`GET /api/all-files` reuses
 `collectMdFiles`, same as content search) — do not expect `.ts`/other
@@ -148,8 +152,29 @@ and interactively verified as of the end of Phase 3.
   scattered-letter queries correctly, Enter/click opens the right file,
   arrow-key nav and single-press Escape all behave correctly.
 
+- **Phase 6 (done):** Heading outline/TOC — new `src/outlineManager.ts`
+  (stack-based nested-outline algorithm from flat `h1`-`h6` DOM order),
+  toolbar toggle mirroring the existing "Show/hide folders" pattern,
+  explicit Raw-mode "Not available" state. Executed via a 4-wave workflow.
+  Verification wave found and fixed a real bug: `renderActiveFile()`'s
+  "Could not load file" branch never called `outlineManager.clear()`,
+  leaving stale outline entries pointing at just-detached heading elements
+  (clicking one would silently no-op instead of scrolling).
+  **Then I introduced and had to fix two of my own bugs during gating,
+  worth recording precisely because I caused them:** (1) the CSS-writing
+  agent invented `.outline-header`/`.outline-title` selectors without
+  reading `outlineManager.ts`'s real class names, so I restructured
+  `app.ts` to give the panel a real static header — but (2) that
+  restructuring broke the Raw-mode notice, which I'd left appended to the
+  *outer* panel wrapper instead of the *inner* content div `clear()`
+  actually empties, causing it to duplicate on every Visual↔Raw toggle
+  (caught by literally toggling 4 times and counting `.outline-empty`
+  elements — a code trace alone would not have surfaced this, since the
+  bug only manifests after a *second* toggle). Both fixed and verified via
+  `agent-browser` before commit.
+
 ## Next Steps
-Phase 6 (heading outline/TOC) execution next. Then 7, 8, 9 in order.
+Phase 7 (HTML mini-browser + presentation mode) execution next. Then 8, 9.
 
 ## Blockers
 None currently.
@@ -202,3 +227,16 @@ None currently.
   richer/rarer variant's data actually reach where the base variant's data
   reaches" to the verification checklist for any future shared-render-path
   feature.
+- **A fix that touches shared state (a container two code paths both write
+  into) needs the SAME re-test discipline as the original feature, not a
+  lighter one** — restructuring the outline panel's DOM to fix dead CSS
+  silently broke the unrelated Raw-mode notice path, because both `clear()`
+  and the notice-append code shared one container and the restructuring
+  changed what "the container" meant for one of them but not the other.
+  The bug only showed up on the *second* toggle (first toggle: notice
+  correctly appears; only repeated toggling reveals the duplication), which
+  is exactly the kind of thing a single manual click-through misses. When a
+  fix changes which DOM element something gets appended to, explicitly
+  re-test every OTHER code path that also appends to or clears that
+  element, not just the path the fix was aimed at — and test the
+  repeated/toggled case, not just the first occurrence.
