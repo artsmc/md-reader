@@ -177,7 +177,8 @@ async function handleRootConfirm(): Promise<void> {
     });
 
     if (res.ok) {
-      resetStateForRootChange(newRoot);
+      const data = (await res.json()) as { root: string };
+      resetStateForRootChange(data.root);
       await loadTree();
       hideRootModal();
     } else {
