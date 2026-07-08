@@ -69,7 +69,7 @@ const copyPopoverBtn = requireEl('copy-popover-btn');
 const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popover-label');
 if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
 
-const dirPicker = new DirPickerManager(rootInputEl, requireEl('root-modal-inner'));
+const dirPicker = new DirPickerManager(rootInputEl, requireEl('root-input-wrap'));
 
 const state = new StateManager();
 state.loadPersisted();
