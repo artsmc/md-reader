@@ -103,6 +103,16 @@ export class FileManager {
   }
 
   /**
+   * Clears all cached file content and scroll positions. Call this when
+   * switching to a different root directory so stale paths are not served
+   * from the old tree.
+   */
+  clearAll(): void {
+    this.tabContentCache.clear();
+    this.tabScrollPositions.clear();
+  }
+
+  /**
    * Returns cached content for `path`, fetching from `/api/file` and caching
    * the result on a miss. Any fetch/parse failure (bad status or network
    * error) is swallowed and cached as null so callers can render a

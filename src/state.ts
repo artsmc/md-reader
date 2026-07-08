@@ -34,6 +34,8 @@ export interface AppState {
   search: string;
   /** Per-tab scroll offsets, keyed by path - mirrors FileManager's in-memory map (see fileManager.ts). */
   scrollPositions: Record<string, number>;
+  /** Active root directory. Empty string means "use server default". */
+  rootDir: string;
 }
 
 /** Shape written to / read from localStorage (Sets become arrays). */
@@ -45,6 +47,7 @@ export interface PersistedState {
   viewMode?: ViewMode;
   search?: string;
   scrollPositions?: Record<string, number>;
+  rootDir?: string;
 }
 
 /** Partial update accepted by `StateManager.setState`. */
@@ -60,6 +63,7 @@ function createDefaultState(): AppState {
     openTabs: [],
     search: '',
     scrollPositions: {},
+    rootDir: '',
   };
 }
 
@@ -95,6 +99,7 @@ export class StateManager {
       openTabs: Array.isArray(persisted.openTabs) ? [...persisted.openTabs] : [],
       search: persisted.search ?? '',
       scrollPositions: { ...persisted.scrollPositions },
+      rootDir: persisted.rootDir ?? '',
     };
 
     return this.state;
@@ -115,6 +120,7 @@ export class StateManager {
         viewMode: this.state.viewMode,
         search: this.state.search,
         scrollPositions: this.state.scrollPositions,
+        rootDir: this.state.rootDir,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
