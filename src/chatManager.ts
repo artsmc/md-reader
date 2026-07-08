@@ -30,6 +30,12 @@ export class ChatManager {
   private _smartCheckboxEl: HTMLInputElement | null = null;
   private _loadingEl: HTMLElement | null = null;
   private _generation = 0;
+  private _emptyStateEl!: HTMLElement;
+  private _historyPanelEl!: HTMLElement;
+  private _chatTabBtn!: HTMLButtonElement;
+  private _histTabBtn!: HTMLButtonElement;
+  private _formEl!: HTMLFormElement;
+  private _chatHistory: { onActivate(): Promise<void> } | null = null;
 
   constructor(panelEl: HTMLElement, toggleBtnEl: HTMLElement) {
     this._panelEl = panelEl;
@@ -56,9 +62,52 @@ export class ChatManager {
 
     this._panelEl.appendChild(header);
 
+    const tabToggle = document.createElement('div');
+    tabToggle.className = 'chat-tab-toggle';
+    const chatTabBtn = document.createElement('button');
+    chatTabBtn.type = 'button';
+    chatTabBtn.className = 'chat-tab-btn is-active';
+    chatTabBtn.textContent = 'Chat';
+    const histTabBtn = document.createElement('button');
+    histTabBtn.type = 'button';
+    histTabBtn.className = 'chat-tab-btn';
+    histTabBtn.textContent = 'History';
+    tabToggle.append(chatTabBtn, histTabBtn);
+    this._panelEl.appendChild(tabToggle);
+    this._chatTabBtn = chatTabBtn;
+    this._histTabBtn = histTabBtn;
+
     this._messagesEl = document.createElement('div');
     this._messagesEl.id = 'chat-messages';
+
+    this._emptyStateEl = document.createElement('div');
+    this._emptyStateEl.className = 'chat-empty-state';
+    const explainer = document.createElement('p');
+    explainer.textContent = 'Ask a question about the docs in this project.';
+    this._emptyStateEl.appendChild(explainer);
+
+    const prompts = [
+      'What does this project do?',
+      'What are the main components?',
+      'Where is the API documented?',
+      'What changed in the latest phase?',
+    ];
+    for (const text of prompts) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chat-sample-prompt';
+      btn.textContent = text;
+      btn.addEventListener('click', () => void this.submit(text));
+      this._emptyStateEl.appendChild(btn);
+    }
+    this._messagesEl.appendChild(this._emptyStateEl);
+
     this._panelEl.appendChild(this._messagesEl);
+
+    this._historyPanelEl = document.createElement('div');
+    this._historyPanelEl.id = 'chat-history-panel';
+    this._historyPanelEl.hidden = true;
+    this._panelEl.appendChild(this._historyPanelEl);
 
     const form = document.createElement('form');
     form.id = 'chat-input-row';
@@ -83,6 +132,7 @@ export class ChatManager {
 
     form.append(this._inputEl, smartLabel, submitBtn);
     this._panelEl.appendChild(form);
+    this._formEl = form;
 
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -90,6 +140,22 @@ export class ChatManager {
       if (!question) return;
       if (this._inputEl) this._inputEl.value = '';
       void this.submit(question);
+    });
+
+    chatTabBtn.addEventListener('click', () => {
+      chatTabBtn.classList.add('is-active');
+      histTabBtn.classList.remove('is-active');
+      this._messagesEl!.hidden = false;
+      form.hidden = false;
+      this._historyPanelEl.hidden = true;
+    });
+    histTabBtn.addEventListener('click', () => {
+      histTabBtn.classList.add('is-active');
+      chatTabBtn.classList.remove('is-active');
+      this._messagesEl!.hidden = true;
+      form.hidden = true;
+      this._historyPanelEl.hidden = false;
+      void this._chatHistory?.onActivate();
     });
 
     this._toggleBtnEl.addEventListener('click', (e) => {
@@ -102,8 +168,23 @@ export class ChatManager {
   /** Increments the generation counter (discarding any in-flight request) and clears the panel. */
   public reset(): void {
     this._generation++;
-    if (this._messagesEl) this._messagesEl.replaceChildren();
+    if (this._messagesEl) this._messagesEl.replaceChildren(this._emptyStateEl);
     this._loadingEl = null;
+  }
+
+  /**
+   * Replays a stored Q&A into the Chat view. Makes NO network call and does
+   * NOT bump `_generation` - it renders already-generated data only.
+   */
+  public showHistoryEntry(question: string, answer: string, sources: string[]): void {
+    this._chatTabBtn.classList.add('is-active');
+    this._histTabBtn.classList.remove('is-active');
+    this._messagesEl!.hidden = false;
+    this._formEl.hidden = false;
+    this._historyPanelEl.hidden = true;
+
+    this.appendMessage('chat-msg chat-msg--user').textContent = question;
+    this.renderAnswer({ answer, sources });
   }
 
   public isOpen(): boolean {
@@ -159,6 +240,7 @@ export class ChatManager {
   }
 
   private appendMessage(className: string): HTMLElement {
+    this._emptyStateEl?.remove();
     const el = document.createElement('div');
     el.className = className;
     this._messagesEl?.appendChild(el);

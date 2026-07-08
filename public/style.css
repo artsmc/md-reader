@@ -1539,3 +1539,113 @@ html, body {
   color: var(--text-dim);
   font-style: italic;
 }
+
+/* Phase 12: Activity Log / Chat History */
+
+/* Chat/History tab toggle — verbatim copy of .search-scope-toggle shape */
+.chat-tab-toggle {
+  display: flex;
+  gap: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+  margin: 4px 10px 6px;
+}
+
+.chat-tab-btn {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.chat-tab-btn.is-active {
+  background: var(--accent);
+  color: #0c1a24;
+}
+
+.chat-tab-btn:hover:not(.is-active) {
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+}
+
+/* Onboarding empty state — mirrors .outline-empty treatment */
+.chat-empty-state {
+  padding: 1rem;
+  color: var(--text-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.chat-empty-state p {
+  font-style: italic;
+  margin: 0 0 0.25rem;
+}
+
+/* Sample prompt buttons */
+.chat-sample-prompt {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--accent);
+  border-radius: 4px;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.85rem;
+  transition: background 0.1s, color 0.1s;
+}
+.chat-sample-prompt:hover {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* History panel */
+.chat-history-empty {
+  padding: 1rem;
+  color: var(--text-dim);
+  font-style: italic;
+}
+.chat-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  gap: 0.5rem;
+}
+.chat-history-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.chat-history-question {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+.chat-history-ts {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.chat-history-clear-btn {
+  display: block;
+  margin: 0.5rem 0.75rem;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.chat-history-clear-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
