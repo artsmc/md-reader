@@ -518,7 +518,7 @@ function updateOutline(): void {
     const notice = document.createElement('div');
     notice.className = 'outline-empty';
     notice.textContent = 'Not available in Raw mode.';
-    outlinePanelEl.appendChild(notice);
+    outlineContentEl.appendChild(notice);
     return;
   }
 
