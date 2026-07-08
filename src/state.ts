@@ -1,0 +1,113 @@
+/**
+ * state.ts - Global application state & localStorage persistence.
+ *
+ * Extracted from public/app.js (lines 22-57). No imports from other src
+ * modules - this is a leaf dependency that every other module may depend on.
+ */
+
+const STORAGE_KEY = 'md-reader-state';
+
+export type ViewMode = 'raw' | 'rendered';
+
+/** In-memory application state shape. */
+export interface AppState {
+  currentPath: string | null;
+  currentRaw: string | null;
+  viewMode: ViewMode;
+  expandedPaths: Set<string>;
+  hiddenFolders: Set<string>;
+  openTabs: string[];
+  search: string;
+}
+
+/** Shape written to / read from localStorage (Sets become arrays). */
+export interface PersistedState {
+  expandedPaths?: string[];
+  hiddenFolders?: string[];
+  openTabs?: string[];
+  currentPath?: string | null;
+  viewMode?: ViewMode;
+  search?: string;
+}
+
+/** Partial update accepted by `StateManager.setState`. */
+export type StateDeltas = Partial<AppState>;
+
+function createDefaultState(): AppState {
+  return {
+    currentPath: null,
+    currentRaw: null,
+    viewMode: 'rendered',
+    expandedPaths: new Set<string>(),
+    hiddenFolders: new Set<string>(),
+    openTabs: [],
+    search: '',
+  };
+}
+
+/** Owns the in-memory AppState and its localStorage persistence. */
+export class StateManager {
+  private state: AppState = createDefaultState();
+
+  /** Returns the current in-memory state. */
+  getState(): AppState {
+    return this.state;
+  }
+
+  /** Merges `delta` into the current state and returns the new state. */
+  setState(delta: StateDeltas): AppState {
+    this.state = { ...this.state, ...delta };
+    return this.state;
+  }
+
+  /**
+   * Reads persisted state from localStorage (if any), merges it over the
+   * defaults, and adopts it as the current state. Returns the resulting
+   * state. Falls back to defaults on missing/corrupt data.
+   */
+  loadPersisted(): AppState {
+    const persisted = this.readPersisted();
+
+    this.state = {
+      currentPath: persisted.currentPath ?? null,
+      currentRaw: null,
+      viewMode: persisted.viewMode === 'raw' ? 'raw' : 'rendered',
+      expandedPaths: new Set(persisted.expandedPaths ?? []),
+      hiddenFolders: new Set(persisted.hiddenFolders ?? []),
+      openTabs: Array.isArray(persisted.openTabs) ? [...persisted.openTabs] : [],
+      search: persisted.search ?? '',
+    };
+
+    return this.state;
+  }
+
+  /**
+   * Writes the current state to localStorage. Errors (quota exceeded,
+   * private-mode restrictions, etc.) are swallowed - state simply won't
+   * survive a reload.
+   */
+  persist(): void {
+    try {
+      const payload: PersistedState = {
+        expandedPaths: Array.from(this.state.expandedPaths),
+        hiddenFolders: Array.from(this.state.hiddenFolders),
+        openTabs: this.state.openTabs,
+        currentPath: this.state.currentPath,
+        viewMode: this.state.viewMode,
+        search: this.state.search,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // localStorage unavailable (private mode, quota, etc.) - ignore.
+    }
+  }
+
+  private readPersisted(): PersistedState {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as PersistedState) : {};
+    } catch {
+      return {};
+    }
+  }
+}
