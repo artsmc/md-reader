@@ -139,6 +139,80 @@ function collectMdFiles(dirAbs, out) {
 
 const MAX_SEARCH_RESULTS = 50;
 
+app.get('/api/nearby-dirs', (req, res) => {
+  const rawPath = (req.query.path || '').toString().trim();
+  if (!rawPath) {
+    return res.status(400).json({ error: 'invalid_path' });
+  }
+
+  const typed = path.resolve(rawPath);
+  let parentDir;
+  let prefix = '';
+
+  // Determine parentDir and prefix based on whether typed path is an existing directory
+  let stat;
+  try {
+    stat = fs.statSync(typed);
+  } catch {
+    stat = null;
+  }
+
+  if (stat && stat.isDirectory()) {
+    parentDir = path.dirname(typed);
+    prefix = '';
+  } else {
+    parentDir = path.dirname(typed);
+    prefix = path.basename(typed).toLowerCase();
+  }
+
+  // Read parent directory
+  let entries;
+  try {
+    entries = fs.readdirSync(parentDir, { withFileTypes: true });
+  } catch {
+    return res.json({ dirs: [] });
+  }
+
+  const dirs = [];
+
+  for (const entry of entries) {
+    // Skip dot-prefixed entries and SKIP_DIRS
+    if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue;
+
+    let isDir = false;
+
+    if (entry.isDirectory()) {
+      isDir = true;
+    } else if (entry.isSymbolicLink()) {
+      // Handle symlinks
+      try {
+        const linkStat = fs.statSync(path.join(parentDir, entry.name));
+        if (linkStat.isDirectory()) {
+          isDir = true;
+        }
+      } catch {
+        // Skip broken symlinks
+        continue;
+      }
+    }
+
+    if (!isDir) continue;
+
+    // Filter by prefix if applicable
+    if (prefix && !entry.name.toLowerCase().startsWith(prefix)) continue;
+
+    dirs.push(entry.name);
+  }
+
+  // Sort by localeCompare
+  dirs.sort((a, b) => a.localeCompare(b));
+
+  // Cap at 20 entries and map to absolute paths
+  const result = dirs.slice(0, 20).map((name) => path.join(parentDir, name));
+
+  res.json({ dirs: result });
+});
+
 app.get('/api/search', (req, res) => {
   const q = (req.query.q || '').toString().trim();
   if (q.length < 2) return res.json({ query: q, results: [], truncated: false });
