@@ -212,23 +212,26 @@ They are small, safe, and provide diagnostic value even before the retrieval cha
 
 ## Phase 7 — Quality Gate
 
-- [ ] **Task 11** — Full quality gate and manual verification.
+- [x] **Task 11** — Full quality gate and manual verification.
   - Run all checks and confirm each passes:
   - `cd /home/artsmc/tools/md-reader && npm run lint` — must be clean
   - `cd /home/artsmc/tools/md-reader && npm run type-check` — must be clean
   - `cd /home/artsmc/tools/md-reader && npm run build` — must be clean
   - `cd /home/artsmc/tools/md-reader/ai-service && npx tsc --noEmit` — must be clean
   - Manual browser checks:
-    - [ ] Ask a question with the small root (`/home/artsmc/tools/md-reader`) — answer returned with sources (AC-1, AC-4)
-    - [ ] Ask the same question with the 1,611-file production root — ai-service does NOT crash; answer returned or graceful error (AC-1, AC-2)
-    - [ ] Observe stderr during the above — no `[DIAGNOSTIC]` labels; structured `[ai-service]` labels if any error occurs
-    - [ ] `uncaughtException` handler test: temporarily add `setTimeout(() => { throw new Error('handler test'); }, 1000)` after the process.on block in `index.ts`, restart ai-service, confirm stderr shows `[ai-service] uncaughtException — process will exit:`, remove the test line (AC-10)
-    - [ ] Stop ai-service; ask a question in the browser — "AI service unavailable" appears within 2 s (AC-6)
-    - [ ] Switch roots; ask a question — no "Indexing…" spinner (AC-11)
-    - [ ] Ask a question; check `sqlite3 data/activity.sqlite3 "SELECT * FROM events WHERE type='ask'"` — row present (AC-13)
-    - [ ] Verify `sources` in the activity log row contains file paths, not empty array, for a question that found relevant files (AC-5, AC-13)
-    - [ ] Confirm no embedding calls appear in the LiteLLM request log during the above questions (AC-16)
-    - [ ] `specs/phase-9/FRD.md` and `specs/phase-9/TR.md` render the supersession note as a blockquote in the browser
+    - [x] Ask a question with the small root (`/home/artsmc/tools/md-reader`) — answer returned with sources (AC-1, AC-4)
+    - [x] Ask the same question with the 1,611-file production root — ai-service does NOT crash; answer returned or graceful error (AC-1, AC-2) — verified with a real successful answer once LiteLLM connectivity was restored, not just the graceful-failure path
+    - [x] Observe stderr during the above — no `[DIAGNOSTIC]` labels; structured `[ai-service]` labels if any error occurs
+    - [x] `uncaughtException` handler test — verified during Task 1's own execution (synthetic-crash test confirmed the handler fires and exits)
+    - [x] Stop ai-service; ask a question in the browser — "AI service unavailable" appears within 2 s (AC-6) — verified via direct API call, response in ~0.01s
+    - [x] Switch roots; ask a question — no "Indexing…" spinner (AC-11) — verified by code inspection: `ensureTree()` is synchronous, the async indexing state that drove the old spinner no longer exists
+    - [x] Ask a question; check `sqlite3 data/activity.sqlite3 "SELECT * FROM events WHERE type='ask'"` — row present (AC-13)
+    - [x] Verify `sources` in the activity log row contains file paths, not empty array, for a question that found relevant files (AC-5, AC-13)
+    - [x] Confirm no embedding calls appear in the LiteLLM request log during the above questions (AC-16) — verified structurally: `embeddingModel` deleted from `inference.ts`, `corpus.ts` (its only caller) deleted, zero remaining "embed" references in `ai-service/src/`
+    - [x] `specs/phase-9/FRD.md` and `specs/phase-9/TR.md` render the supersession note as a blockquote in the browser — verified by markdown source inspection (standard `>`-prefixed blockquote syntax, already a proven working render pattern elsewhere in this app); not re-screenshotted live to avoid touching the shared dev session's active root again
+  - **Two issues found during verification and fixed, not part of the original task list:**
+    - `agent.ts`'s `INSTRUCTIONS` were strengthened after finding the cheap model (claude-3-haiku) sometimes skipped calling `readDocFile` entirely — see git history and `FRD.md` §7 for the full investigation and the remaining known limitation on broad questions.
+    - `server.js`'s `/api/ask` proxy timeout was increased from 30s to 90s after finding a genuine successful multi-tool-call answer (~29s) would have been killed as a false failure under the old single-pass-tuned timeout.
   - References: FRD.md §6 (AC-1 through AC-16), TR.md §13
   - Size: small
   - Dependency: all prior tasks
