@@ -17,15 +17,20 @@ const MAX_NEARBY = 20;
  */
 export class DirPickerManager {
   private _inputEl: HTMLInputElement;
-  private _modalInnerEl: HTMLElement;
+  private _dropdownContainerEl: HTMLElement;
+  private _modalEl: HTMLElement;
   private _dropdownEl: HTMLElement | null = null;
   private _debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private _activeIndex: number = -1;
   private _generation: number = 0;
 
-  constructor(inputEl: HTMLInputElement, modalInnerEl: HTMLElement) {
+  constructor(inputEl: HTMLInputElement, dropdownContainerEl: HTMLElement) {
     this._inputEl = inputEl;
-    this._modalInnerEl = modalInnerEl;
+    this._dropdownContainerEl = dropdownContainerEl;
+    // Find the root-modal element (parent of root-input-wrap)
+    const modal = dropdownContainerEl.closest('#root-modal');
+    if (!modal) throw new Error('DirPickerManager: #root-modal not found');
+    this._modalEl = modal;
   }
 
   /**
@@ -37,7 +42,7 @@ export class DirPickerManager {
     this._dropdownEl = document.createElement('div');
     this._dropdownEl.id = 'root-dir-dropdown';
     this._dropdownEl.className = 'hidden';
-    this._modalInnerEl.appendChild(this._dropdownEl);
+    this._dropdownContainerEl.appendChild(this._dropdownEl);
 
     // Focus: show recent directories
     this._inputEl.addEventListener('focus', () => {
@@ -90,14 +95,14 @@ export class DirPickerManager {
       // Escape is handled by app.ts via Escape handler coordination
     });
 
-    // Document click (capture phase): close dropdown on click-outside
+    // Document click (capture phase): close dropdown on click-outside modal
     document.addEventListener(
       'click',
       (e) => {
         if (
           this.isDropdownOpen() &&
           e.target instanceof Node &&
-          !this._modalInnerEl.contains(e.target)
+          !this._modalEl.contains(e.target)
         ) {
           this.closeDropdown();
         }
