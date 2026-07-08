@@ -363,7 +363,13 @@ app.post('/api/ask', async (req, res) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question, root: effectiveRoot, model: effectiveModel }),
-      signal: AbortSignal.timeout(30_000),
+      // Phase 13: tree-search retrieval uses multi-turn agentic tool calling
+      // (up to MAX_READ_CALLS round trips), which is inherently slower than
+      // Phase 9's single-pass embedding retrieval — 30s was tuned for that
+      // older, faster path and caused false proxy_error failures on
+      // legitimately-successful multi-tool-call answers (observed ~29-30s
+      // with the smart model against a 1,611-file root).
+      signal: AbortSignal.timeout(90_000),
     });
     const body = await r.json();
     if (r.ok) {
