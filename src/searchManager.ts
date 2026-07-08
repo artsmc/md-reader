@@ -18,8 +18,19 @@ export interface SearchResult {
   snippet: string;
 }
 
+/** A search result tagged with the root it was found under (multi-root mode). */
+export interface MultiSearchResult extends SearchResult {
+  root: string;
+}
+
 interface SearchResponse {
   results: SearchResult[];
+  truncated: boolean;
+}
+
+interface MultiSearchResponse {
+  query: string;
+  results: MultiSearchResult[];
   truncated: boolean;
 }
 
@@ -32,19 +43,100 @@ export interface SearchManagerElements {
 /** Invoked when a content-match result is clicked and the file should open. */
 export type NavigateToFile = (path: string) => void | Promise<void>;
 
+/** Which endpoint the content-search panel targets. */
+type SearchScope = 'project' | 'pinned-recent';
+
 const MIN_QUERY_LENGTH = 2;
 const CONTENT_SEARCH_DEBOUNCE_MS = 300;
+const DIR_PINS_KEY = 'md-reader-dir-pins';
+const DIR_HISTORY_KEY = 'md-reader-dir-history';
 
 /** Coordinates the sidebar name filter and the debounced content search panel. */
 export class SearchManager {
   private contentSearchTimer: ReturnType<typeof setTimeout> | null = null;
   private contentSearchAbort: AbortController | null = null;
+  /** Defaults to "This project" every time the search UI is (re)created; never persisted. */
+  private scope: SearchScope = 'project';
+  private lastQuery = '';
 
   constructor(
     private readonly state: StateManager,
     private readonly els: SearchManagerElements,
     private readonly onNavigate: NavigateToFile,
-  ) {}
+  ) {
+    this.initScopeToggle();
+  }
+
+  /**
+   * Builds the "This project" / "Pinned + Recent" toggle and inserts it
+   * immediately before the content-matches panel. Purely additive UI - does
+   * not touch the existing search input or its wiring.
+   */
+  private initScopeToggle(): void {
+    const { contentMatchesEl } = this.els;
+    const parent = contentMatchesEl.parentElement;
+    if (!parent) return;
+
+    const toggle = document.createElement('div');
+    toggle.className = 'search-scope-toggle';
+
+    const projectBtn = document.createElement('button');
+    projectBtn.type = 'button';
+    projectBtn.className = 'search-scope-btn is-active';
+    projectBtn.textContent = 'This project';
+
+    const pinnedBtn = document.createElement('button');
+    pinnedBtn.type = 'button';
+    pinnedBtn.className = 'search-scope-btn';
+    pinnedBtn.textContent = 'Pinned + Recent';
+
+    const setScope = (scope: SearchScope): void => {
+      if (this.scope === scope) return;
+      this.scope = scope;
+      projectBtn.classList.toggle('is-active', scope === 'project');
+      pinnedBtn.classList.toggle('is-active', scope === 'pinned-recent');
+      void this.searchContent(this.lastQuery);
+    };
+
+    projectBtn.addEventListener('click', () => setScope('project'));
+    pinnedBtn.addEventListener('click', () => setScope('pinned-recent'));
+
+    toggle.appendChild(projectBtn);
+    toggle.appendChild(pinnedBtn);
+    parent.insertBefore(toggle, contentMatchesEl);
+  }
+
+  /**
+   * Reads pinned + recent directories from localStorage (same keys/pattern
+   * DirPickerManager uses: silent-catch on parse failure, Array.isArray
+   * guard, [] fallback) and returns the deduplicated union, pins first, in
+   * the order they were stored - this order also drives result-group order.
+   */
+  private readCombinedRoots(): string[] {
+    const readList = (key: string): string[] => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        // localStorage unavailable (private mode, quota, etc.) - ignore
+        return [];
+      }
+    };
+
+    const pins = readList(DIR_PINS_KEY);
+    const history = readList(DIR_HISTORY_KEY);
+    const seen = new Set<string>();
+    const combined: string[] = [];
+    for (const dir of [...pins, ...history]) {
+      if (!seen.has(dir)) {
+        seen.add(dir);
+        combined.push(dir);
+      }
+    }
+    return combined;
+  }
 
   /** Recursively shows/hides tree nodes by name match, expanding directories that match. */
   filterTree(query: string): void {
@@ -66,6 +158,7 @@ export class SearchManager {
    * `#content-matches`, and returns them.
    */
   async searchContent(query: string): Promise<SearchResult[]> {
+    this.lastQuery = query;
     if (this.contentSearchAbort) this.contentSearchAbort.abort();
 
     if (query.length < MIN_QUERY_LENGTH) {
@@ -75,6 +168,10 @@ export class SearchManager {
 
     const abort = new AbortController();
     this.contentSearchAbort = abort;
+
+    if (this.scope === 'pinned-recent') {
+      return this.searchContentMultiRoot(query, abort);
+    }
 
     let data: SearchResponse;
     try {
@@ -100,6 +197,63 @@ export class SearchManager {
     return results;
   }
 
+  /**
+   * "Pinned + Recent" scope: fans out to /api/search-multi across the
+   * deduplicated pins+history roots and renders results grouped by root.
+   * Does not touch the tree-name-match/hidden-folder filtering that the
+   * single-root path applies - that filtering is keyed to the currently
+   * open project tree and doesn't make sense across arbitrary roots.
+   */
+  private async searchContentMultiRoot(
+    query: string,
+    abort: AbortController,
+  ): Promise<SearchResult[]> {
+    const roots = this.readCombinedRoots();
+    if (roots.length === 0) {
+      this.renderResults([], false);
+      return [];
+    }
+
+    let data: MultiSearchResponse;
+    try {
+      const url = new URL('/api/search-multi', window.location.origin);
+      url.searchParams.set('q', query);
+      url.searchParams.set('roots', roots.join(','));
+      const res = await fetch(url.toString(), { signal: abort.signal });
+      if (!res.ok) return [];
+      data = (await res.json()) as MultiSearchResponse;
+    } catch {
+      return [];
+    }
+
+    this.renderGroupedResults(data.results, data.truncated, roots);
+    return data.results;
+  }
+
+  /** Builds a single clickable content-match row, shared by both render paths. */
+  private buildResultItem(r: SearchResult): HTMLElement {
+    const item = document.createElement('div');
+    item.className = 'content-match-item';
+
+    const pathEl = document.createElement('div');
+    pathEl.className = 'content-match-path';
+    pathEl.textContent = r.path;
+
+    const snippetEl = document.createElement('div');
+    snippetEl.className = 'content-match-snippet';
+    snippetEl.textContent = r.snippet;
+
+    item.appendChild(pathEl);
+    item.appendChild(snippetEl);
+    item.addEventListener('click', () => {
+      const { expandedPaths } = this.state.getState();
+      expandAncestors(r.path, expandedPaths);
+      this.state.persist();
+      void this.onNavigate(r.path);
+    });
+    return item;
+  }
+
   private renderResults(results: SearchResult[], truncated: boolean): void {
     const { contentMatchesEl } = this.els;
     contentMatchesEl.innerHTML = '';
@@ -115,26 +269,59 @@ export class SearchManager {
     contentMatchesEl.appendChild(heading);
 
     for (const r of results) {
-      const item = document.createElement('div');
-      item.className = 'content-match-item';
+      contentMatchesEl.appendChild(this.buildResultItem(r));
+    }
 
-      const pathEl = document.createElement('div');
-      pathEl.className = 'content-match-path';
-      pathEl.textContent = r.path;
+    contentMatchesEl.classList.remove('hidden');
+  }
 
-      const snippetEl = document.createElement('div');
-      snippetEl.className = 'content-match-snippet';
-      snippetEl.textContent = r.snippet;
+  /**
+   * Renders "Pinned + Recent" results grouped under a header per root,
+   * ordered per `rootOrder` (the deduplicated pins+history order the roots
+   * were sent in) so groups appear in a stable, predictable sequence.
+   */
+  private renderGroupedResults(
+    results: MultiSearchResult[],
+    truncated: boolean,
+    rootOrder: string[],
+  ): void {
+    const { contentMatchesEl } = this.els;
+    contentMatchesEl.innerHTML = '';
 
-      item.appendChild(pathEl);
-      item.appendChild(snippetEl);
-      item.addEventListener('click', () => {
-        const { expandedPaths } = this.state.getState();
-        expandAncestors(r.path, expandedPaths);
-        this.state.persist();
-        void this.onNavigate(r.path);
-      });
-      contentMatchesEl.appendChild(item);
+    if (results.length === 0) {
+      contentMatchesEl.classList.add('hidden');
+      return;
+    }
+
+    const heading = document.createElement('div');
+    heading.className = 'content-matches-heading';
+    heading.textContent = `Content matches (${results.length}${truncated ? '+' : ''})`;
+    contentMatchesEl.appendChild(heading);
+
+    const byRoot = new Map<string, MultiSearchResult[]>();
+    for (const r of results) {
+      const bucket = byRoot.get(r.root);
+      if (bucket) bucket.push(r);
+      else byRoot.set(r.root, [r]);
+    }
+
+    // Order groups per rootOrder (pins+history order), then any leftover
+    // roots the response mentioned but weren't in that list.
+    const orderedRoots = [
+      ...rootOrder.filter((root) => byRoot.has(root)),
+      ...Array.from(byRoot.keys()).filter((root) => !rootOrder.includes(root)),
+    ];
+
+    for (const root of orderedRoots) {
+      const groupHeader = document.createElement('div');
+      groupHeader.className = 'content-matches-group';
+      groupHeader.textContent = root;
+      groupHeader.title = root;
+      contentMatchesEl.appendChild(groupHeader);
+
+      for (const r of byRoot.get(root) ?? []) {
+        contentMatchesEl.appendChild(this.buildResultItem(r));
+      }
     }
 
     contentMatchesEl.classList.remove('hidden');
