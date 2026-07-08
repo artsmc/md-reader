@@ -16,6 +16,7 @@ import { CopyPopoverManager } from './copyPopover';
 import { SearchManager } from './searchManager';
 import { DirPickerManager } from './dirPicker';
 import { PaletteManager } from './paletteManager';
+import { OutlineManager } from './outlineManager';
 import { expandAncestors } from './domHelpers';
 
 interface TreeNode {
@@ -41,6 +42,7 @@ if ('serviceWorker' in navigator) {
 }
 
 const mainEl = requireEl('main');
+const sidebarEl = requireEl('sidebar');
 const treeEl = requireEl('tree');
 const searchEl = requireEl<HTMLInputElement>('search');
 const contentEl = requireEl('content');
@@ -79,6 +81,15 @@ state.loadPersisted();
 const fileManager = new FileManager(state);
 const renderingEngine = new RenderingEngine(state);
 const viewModeManager = new ViewModeManager(state, renderingEngine);
+
+// Outline panel: a second tree-like nav element, sibling of the file tree
+// (Phase 6). Built up here rather than in index.html since OutlineManager
+// only needs a container element to own, not any particular markup.
+const outlinePanelEl = document.createElement('div');
+outlinePanelEl.id = 'outline-panel';
+outlinePanelEl.className = 'outline-panel hidden';
+sidebarEl.appendChild(outlinePanelEl);
+const outlineManager = new OutlineManager(outlinePanelEl);
 
 const copyPopover = new CopyPopoverManager(state, {
   popoverEl: requireEl('copy-popover'),
@@ -162,6 +173,7 @@ function resetStateForRootChange(newRoot: string): void {
   contentEl.style.display = 'none';
   placeholderEl.style.display = 'block';
   document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
+  outlineManager.clear();
   persistState();
 }
 
@@ -355,6 +367,21 @@ requireEl('filter-folders').addEventListener('click', (e) => {
   folderFilterPanelEl.classList.toggle('hidden');
 });
 
+// Outline panel toggle button - mirrors the "filter-folders" toggle above
+// exactly: a toolbar button that flips the panel's `.hidden` class, no
+// other mechanism.
+const outlineToggleBtn = document.createElement('button');
+outlineToggleBtn.id = 'outline-toggle';
+outlineToggleBtn.className = 'icon-btn';
+outlineToggleBtn.title = 'Show/hide outline';
+outlineToggleBtn.textContent = '≡';
+toolbarEl.appendChild(outlineToggleBtn);
+
+outlineToggleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  outlinePanelEl.classList.toggle('hidden');
+});
+
 document.addEventListener('click', (e) => {
   if (
     !folderFilterPanelEl.classList.contains('hidden') &&
@@ -444,6 +471,7 @@ function closeTab(path: string): void {
       contentEl.style.display = 'none';
       placeholderEl.style.display = 'block';
       document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
+      outlineManager.clear();
     } else {
       toolbarPathEl.textContent = currentPath;
       setActiveLabel(currentPath);
@@ -456,6 +484,30 @@ function closeTab(path: string): void {
 }
 
 // --- File open / render --------------------------------------------------------------------
+
+/**
+ * Rebuilds the heading outline from whatever is currently in `contentEl`.
+ * Raw mode shows source text in a <pre>, not a rendered DOM with real
+ * heading elements to scroll to - so it gets an explicit "unavailable"
+ * state instead of running querySelectorAll against it (which would just
+ * silently find nothing). Called after every content swap - full file
+ * (re)render, tab switch, and view-mode toggle - so a stale outline from
+ * the previous state never survives.
+ */
+function updateOutline(): void {
+  const { viewMode } = state.getState();
+  outlineManager.clear();
+
+  if (viewMode === 'raw') {
+    const notice = document.createElement('div');
+    notice.className = 'outline-empty';
+    notice.textContent = 'Not available in Raw mode.';
+    outlinePanelEl.appendChild(notice);
+    return;
+  }
+
+  outlineManager.render(outlineManager.buildOutline(contentEl));
+}
 
 function wireMermaidLightbox(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>('.mermaid-wrap').forEach((wrap) => {
@@ -482,6 +534,10 @@ async function renderActiveFile(): Promise<void> {
 
   const rendered = renderingEngine.render(currentRaw, viewMode);
   contentEl.replaceChildren(rendered);
+  // rendered is now live in the DOM - heading elements are real and
+  // scrollable, safe to hand to the outline builder (or clear it out, in
+  // Raw mode - see updateOutline's doc comment).
+  updateOutline();
   await renderingEngine.runMermaid(rendered);
   wireMermaidLightbox(rendered);
 
@@ -560,6 +616,12 @@ toolbarPathEl.addEventListener('click', () => {
 viewModeManager.init();
 
 function afterModeChange(): void {
+  // ViewModeManager has already swapped contentEl's children by the time
+  // this runs (registered after its own click handler on the same
+  // buttons) - rebuild/clear the outline from that fresh content before
+  // doing anything mermaid-specific.
+  updateOutline();
+
   const { viewMode, currentRaw } = state.getState();
   if (viewMode !== 'rendered' || currentRaw === null) return;
   void renderingEngine.runMermaid(contentEl).then(() => wireMermaidLightbox(contentEl));
