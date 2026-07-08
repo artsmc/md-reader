@@ -10,7 +10,11 @@
  * the fetch, re-check after the fetch resolves AND again after `.json()`.
  */
 
+import { animate } from 'motion';
+
 const STATE_KEY = 'md-reader-state';
+const ANIMATION_DURATION = 0.2;
+const ANIMATION_EASE = 'easeOut';
 
 interface AskResponse {
   answer?: string;
@@ -108,11 +112,38 @@ export class ChatManager {
 
   public open(): void {
     this._panelEl.classList.remove('hidden');
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // No animation ran, but a PRIOR animated close may have left this
+      // panel's transform/opacity committed at its off-screen end state -
+      // clear them so it actually renders at its normal resting position
+      // instead of "open" (hidden class removed) yet invisible.
+      this._panelEl.style.transform = '';
+      this._panelEl.style.opacity = '';
+      this._inputEl?.focus();
+      return;
+    }
+    animate(
+      this._panelEl,
+      { transform: ['translateX(100%)', 'translateX(0%)'], opacity: [0, 1] },
+      { duration: ANIMATION_DURATION, ease: ANIMATION_EASE },
+    );
     this._inputEl?.focus();
   }
 
   public close(): void {
-    this._panelEl.classList.add('hidden');
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this._panelEl.classList.add('hidden');
+      this._panelEl.style.transform = '';
+      this._panelEl.style.opacity = '';
+      return;
+    }
+    animate(
+      this._panelEl,
+      { transform: ['translateX(0%)', 'translateX(100%)'], opacity: [1, 0] },
+      { duration: ANIMATION_DURATION, ease: ANIMATION_EASE },
+    ).then(() => {
+      this._panelEl.classList.add('hidden');
+    });
   }
 
   /** Reads the current root from the StateManager-owned localStorage key. Silent-catch, empty fallback. */

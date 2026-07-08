@@ -47,24 +47,26 @@
   Mermaid/Graphviz/D2 lightbox zoom now fits and centers correctly for any
   diagram aspect ratio (`svgPanZoom()` init deferred to
   `requestAnimationFrame` so it measures a fully laid-out container)
-- Chat panel close button + outline icon fix (Phase 11, items 1-2):
-  `.chat-header` with a "×" close button inside the ask-your-docs panel;
-  outline toggle's hamburger-style `≡` replaced with a three-line
-  decreasing-width SVG icon matching the existing toolbar icon convention
+- Chat panel close button + outline icon fix + Motion animations
+  (Phase 11, all 3 items): `.chat-header` with a "×" close button inside
+  the ask-your-docs panel; outline toggle's hamburger-style `≡` replaced
+  with a three-line decreasing-width SVG icon matching the existing
+  toolbar icon convention; real `animate()`-driven transitions (via
+  `motion@12.42.2`) replace instant `.hidden`-class flashes for sidebar
+  folder expand/collapse, the outline panel reveal (both via a shared
+  `scrollHeight`-measured `animateHeightToggle()` helper in
+  `domHelpers.ts`), and the chat panel's slide+fade open/close — all
+  three respect `prefers-reduced-motion` via explicit `matchMedia` checks
 
 ## What's Left to Build
-- [ ] Phase 11 item 3: Motion (motion.dev) animations for folder
-      expand/collapse, chat panel slide-in/out, and outline panel reveal —
-      replacing instant `.hidden`-class flashes. `motion@^12.42.2` is
-      already installed; API and `scrollHeight`-measurement technique
-      verified and documented in `specs/overnight-plan.md`, not yet wired
-      up in `app.ts`/`chatManager.ts`/`outlineManager.ts`
+Nothing outstanding from `specs/overnight-plan.md` — Phases 4 through 11
+are all shipped.
 
 ## Current Status
-Phases 1-10 shipped, gated, and interactively verified; Phase 11 is 2/3
-done. This is an overnight autonomous build (user granted full autonomy,
-went offline) — see `activeContext.md`'s Current Focus for the live status
-and `specs/overnight-plan.md` for the full plan.
+Phases 1-11 shipped, gated, and interactively verified. This is an
+overnight autonomous build (user granted full autonomy, went offline) —
+see `activeContext.md`'s Current Focus for the live status and
+`specs/overnight-plan.md` for the full plan.
 
 ## Known Issues
 None open. Every bug found this session (across all ten completed phases)

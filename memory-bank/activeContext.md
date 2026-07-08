@@ -13,12 +13,12 @@ replace instant show/hide flashes with real animation via motion.dev) —
 batched into **Phase 11** rather than risked as concurrent edits to the
 same files Phase 10 was still rewriting.
 
-**Phases 4-10 done** (cross-root search, fuzzy quick-open, heading
+**Phases 4-11 all done** (cross-root search, fuzzy quick-open, heading
 outline, HTML mini-browser + presentation mode, diagram-as-code,
-ask-your-docs AI panel, toolbar polish + Mermaid lightbox fix). **Phase 11
-in progress** — 2 of 3 items done (chat close button, outline icon);
-Motion animations still pending. This project also now has its own root
-`CLAUDE.md`
+ask-your-docs AI panel, toolbar polish + Mermaid lightbox fix, chat close
+button + outline icon + Motion animations). The full overnight plan
+(`specs/overnight-plan.md`, Phases 4-11) is now complete. This project
+also now has its own root `CLAUDE.md`
 (created during Phase 4, unprompted but accurate — see git history, kept
 up to date each phase since) with an endpoints table, module graph,
 localStorage key ownership table, and CSS conventions; it loads
@@ -400,19 +400,66 @@ and interactively verified as of the end of Phase 3.
   (`motion@^12.42.2`) was also already installed (`package.json`/
   `package-lock.json` modified, `node_modules/motion*` present) but held
   back, uncommitted, since no code imports it yet.
-  **Still pending: item 3, Motion animations** (folder expand/collapse,
-  chat panel slide-in/out, outline panel reveal) — see
-  `specs/overnight-plan.md` Phase 11 section 3 for the verified real
-  `animate()` API and the `scrollHeight`-measurement technique
-  (`height: "auto"` is not a supported animatable value in the vanilla
-  `animate()` build; measure `scrollHeight` first, animate to that pixel
-  value, then clear the inline height via `.then()` on expand only).
+  **Item 3, Motion animations, is now also done** (see next entry).
+
+- **Phase 11 item 3 (done): Motion animations.** Three targets, all using
+  the `scrollHeight`-measure-then-animate technique documented in
+  `specs/overnight-plan.md` (height:"auto" is not animatable in the
+  vanilla `animate()` build): (1) sidebar folder expand/collapse — new
+  `animateHeightToggle(el, expand, hiddenClass)` helper in `domHelpers.ts`,
+  called from `renderTree()`'s label click handler only (the OTHER two
+  places that touch `.tree-children.collapsed` — `filterList()`'s
+  search-driven auto-reveal and `expandAncestors()`'s navigate-to-file
+  auto-expand — were deliberately left as instant class toggles, since the
+  task scope was "the current instant show/hide of a folder's children
+  list" i.e. the user-click toggle specifically, not every code path that
+  happens to touch the same CSS class); (2) outline panel reveal — same
+  `animateHeightToggle()` helper, since `#outline-panel` turned out to be a
+  normal in-flow block element appended inside `#sidebar` (verified via
+  `getBoundingClientRect()` — NOT a flex sibling despite its
+  `border-left`/`flex-shrink:0` CSS, which only makes sense in a flex-row
+  context that doesn't actually exist here), so a height animation is the
+  correct visual treatment, not the translateX slide the plan's prose
+  literally suggested ("same pattern as chat panel") — an implementer's-call
+  deviation, since `#chat-panel` is a `position:fixed` screen-edge overlay
+  and `#outline-panel` is not; (3) chat panel slide+fade — `chatManager.ts`
+  `open()`/`close()` now animate `transform: translateX(...)` + `opacity`
+  directly (no shared helper, since the module's "no src imports"
+  convention was preserved over extracting one). All three respect
+  `prefers-reduced-motion` via an explicit `matchMedia` check (not Motion's
+  implicit `reduceMotion: undefined` default) to match this project's
+  existing explicit-CSS-media-query convention rather than an implicit
+  library default.
+  **One real bug found and fixed during verification, via
+  `agent-browser set media dark reduced-motion` emulation:** the
+  reduced-motion branch of `chatManager.ts`'s `open()` removed the
+  `hidden` class but never called `animate()` at all — meaning if a PRIOR
+  animated `close()` had committed the panel's `transform`/`opacity` at
+  its off-screen end state (WAAPI animations commit their final frame as
+  the element's live computed style), a subsequent reduced-motion `open()`
+  would leave the panel technically "open" (not `display:none`) yet
+  fully transparent and translated off-screen — invisible but
+  interactable. Fixed by explicitly clearing `style.transform`/
+  `style.opacity` in both the reduced-motion `open()` and `close()`
+  branches, restoring the CSS resting state instead of just skipping the
+  animation call. This is the kind of bug a normal-motion test pass cannot
+  catch — always test the reduced-motion path AFTER at least one full
+  animation cycle has already run and committed inline styles, not just
+  from a fresh page load.
+  Verified live via `agent-browser`: folder expand/collapse and outline
+  reveal both show a real intermediate `height` value mid-animation then
+  clear to `''` on completion; chat panel's own new `.chat-close` button
+  triggers the same animated close as the toolbar toggle; reduced-motion
+  emulation makes all three instant with no leftover inline styles.
+  `npm run lint` / `tsc --noEmit --strict` / `npm run build` all clean
+  (`app.bundle.js` grew ~44KB → ~111KB from adding `motion` as a normal
+  top-level dependency, matching the plan's explicit "no lazy-load
+  treatment" instruction since it's used on every page, not per
+  content-type like Phase 8's diagram engines).
 
 ## Next Steps
-Phase 11 item 3 (Motion animations for folder expand/collapse, chat panel
-slide-in/out, and outline panel reveal — see `specs/overnight-plan.md`
-Phase 11 section 3 for the verified API and technique) is the only
-remaining item in the overnight plan.
+None — Phases 4-11, the entire `specs/overnight-plan.md` scope, are
+complete, gated, and committed.
 
 ## Blockers
 None currently.
@@ -533,3 +580,23 @@ None currently.
   checklist needs a live "drive the actual UI, try to break combined
   states" pass on top of it, because a checklist enumerates known risks and
   combined-state bugs are, by nature, the ones nobody thought to enumerate.
+- **This same "continue Phase 10-11" instruction was picked up by two
+  separate concurrent Claude Code sessions against this exact repo** (one
+  resumed from a prior interrupted run, one fresh) — confirmed via
+  `git log` showing commits (`2040cd2`, `08bdc02`) appear mid-session that
+  neither session's own turn had explicitly run `git commit` for yet, and
+  via `Edit` failing with "file has been modified since read" on
+  `activeContext.md` itself. This is the git-level counterpart to the
+  browser-tab-contamination finding above (same root cause: two live
+  agents sharing one dev server + one working tree, not an app bug).
+  Landed safely here only because both sessions independently converged on
+  near-identical code for the shared items (chat close button, outline
+  icon — the spec text is unambiguous enough that independent
+  implementations matched almost verbatim) and the remaining item (Motion
+  animations) was cleanly separable, so the two sessions' commits stacked
+  without conflict rather than diverging. **Before committing, always
+  `git log --oneline -5` immediately beforehand (not just once at session
+  start) to catch a concurrent session's commits landing mid-turn** — and
+  before any memory-bank edit, expect an occasional stale-read error from
+  the other session's own concurrent write, which just means: re-read and
+  retry, don't assume corruption.

@@ -9,7 +9,65 @@
  *
  * TurndownService is a UMD global (see src/types.d.ts) loaded via <script> in
  * index.html, not an npm import - see that file's header for why.
+ *
+ * `motion` (Phase 11) IS a normal npm import, unlike marked/mermaid - it's a
+ * general-purpose UI dependency Vite bundles like any other, not a
+ * content-type-specific engine that needs UMD/lazy-load treatment.
  */
+
+import { animate } from 'motion';
+
+const ANIMATION_DURATION = 0.2;
+const ANIMATION_EASE = 'easeOut';
+
+/** Whether the user's OS/browser requests reduced motion - checked live, not cached, since it can change mid-session. */
+export function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Animates a block element's height between 0 and its natural content
+ * height instead of an instant `display:none` class toggle. `hiddenClass`
+ * is the class whose presence means "collapsed" (e.g. 'collapsed' for tree
+ * folders, 'hidden' for the outline panel) - CSS must define
+ * `.<hiddenClass> { display: none }` on the element already.
+ *
+ * Expand: un-hides first, pins height to 0 before the browser can paint a
+ * flash of full-height content, measures the natural scrollHeight, then
+ * animates 0 -> natural height. Height is cleared back to '' on completion
+ * so later content changes (e.g. more files added to a folder) aren't
+ * pinned to a stale pixel value.
+ *
+ * Collapse: measures the current scrollHeight, animates height -> 0, then
+ * adds the hidden class - deferred via `.then()` so the element stays a
+ * real layout box (and doesn't intercept clicks as an invisible one) for
+ * the full duration of its own collapse animation.
+ */
+export function animateHeightToggle(el: HTMLElement, expand: boolean, hiddenClass: string): void {
+  if (prefersReducedMotion()) {
+    el.classList.toggle(hiddenClass, !expand);
+    return;
+  }
+
+  el.style.overflow = 'hidden';
+
+  if (expand) {
+    el.classList.remove(hiddenClass);
+    el.style.height = '0px';
+    const target = el.scrollHeight;
+    animate(el, { height: [0, target] }, { duration: ANIMATION_DURATION, ease: ANIMATION_EASE }).then(() => {
+      el.style.height = '';
+      el.style.overflow = '';
+    });
+  } else {
+    const current = el.scrollHeight;
+    animate(el, { height: [current, 0] }, { duration: ANIMATION_DURATION, ease: ANIMATION_EASE }).then(() => {
+      el.classList.add(hiddenClass);
+      el.style.height = '';
+      el.style.overflow = '';
+    });
+  }
+}
 
 /** Matches external links, mailto:, data:, and fragment-only hrefs that should never be resolved to a local asset path. */
 function isExternalOrSpecialHref(href: string | null | undefined): boolean {

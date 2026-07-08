@@ -18,7 +18,7 @@ import { DirPickerManager } from './dirPicker';
 import { PaletteManager } from './paletteManager';
 import { OutlineManager } from './outlineManager';
 import { ChatManager } from './chatManager';
-import { expandAncestors } from './domHelpers';
+import { expandAncestors, animateHeightToggle } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
 interface TreeNode {
@@ -293,9 +293,10 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
       renderTree(node.children ?? [], childrenWrap);
 
       label.addEventListener('click', () => {
-        const collapsed = childrenWrap.classList.toggle('collapsed');
-        if (collapsed) expandedPaths.delete(node.path);
-        else expandedPaths.add(node.path);
+        const wasCollapsed = childrenWrap.classList.contains('collapsed');
+        animateHeightToggle(childrenWrap, wasCollapsed, 'collapsed');
+        if (wasCollapsed) expandedPaths.add(node.path);
+        else expandedPaths.delete(node.path);
         persistState();
       });
 
@@ -420,7 +421,8 @@ toolbarViewClusterEl.appendChild(outlineToggleBtn);
 
 outlineToggleBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  outlinePanelEl.classList.toggle('hidden');
+  const wasHidden = outlinePanelEl.classList.contains('hidden');
+  animateHeightToggle(outlinePanelEl, wasHidden, 'hidden');
 });
 
 document.addEventListener('click', (e) => {
