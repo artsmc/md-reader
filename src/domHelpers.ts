@@ -100,6 +100,14 @@ turndownService.addRule('graphvizSource', {
   },
 });
 
+turndownService.addRule('d2Source', {
+  filter: (node: HTMLElement): boolean => node.nodeType === 1 && node.classList.contains('d2-wrap'),
+  replacement: (_content: string, node: HTMLElement): string => {
+    const source = node.getAttribute('data-d2-source') || '';
+    return `\n\`\`\`d2\n${source}\n\`\`\`\n`;
+  },
+});
+
 /**
  * Reads the current window selection and returns it as markdown. In raw mode
  * the selected text already IS markdown; in rendered mode the selected DOM

@@ -528,11 +528,11 @@ function updateOutline(): void {
   outlineManager.render(outlineManager.buildOutline(contentEl));
 }
 
-// Generalized beyond its original mermaid-only name/selector so Graphviz's `.graphviz-wrap`
-// (same click-to-zoom shape: a wrap div containing a rendered <svg>) can reuse the identical
-// lightbox wiring rather than duplicating this loop for a second diagram engine.
+// Generalized beyond its original mermaid-only name/selector so Graphviz's `.graphviz-wrap` and
+// D2's `.d2-wrap` (same click-to-zoom shape: a wrap div containing a rendered <svg>) can reuse
+// the identical lightbox wiring rather than duplicating this loop for each diagram engine.
 function wireDiagramLightbox(root: HTMLElement): void {
-  root.querySelectorAll<HTMLElement>('.mermaid-wrap, .graphviz-wrap').forEach((wrap) => {
+  root.querySelectorAll<HTMLElement>('.mermaid-wrap, .graphviz-wrap, .d2-wrap').forEach((wrap) => {
     wrap.addEventListener('click', () => {
       const svg = wrap.querySelector('svg');
       if (svg) openLightbox(svg);
@@ -598,6 +598,7 @@ async function renderActiveFile(): Promise<void> {
   updateOutline();
   await renderingEngine.runMermaid(rendered);
   await renderingEngine.runGraphviz(rendered);
+  await renderingEngine.runD2(rendered);
   wireDiagramLightbox(rendered);
 
   if (currentPath) mainEl.scrollTop = fileManager.getScrollPosition(currentPath);
@@ -683,9 +684,11 @@ function afterModeChange(): void {
 
   const { viewMode, currentRaw } = state.getState();
   if (viewMode !== 'rendered' || currentRaw === null) return;
-  void Promise.all([renderingEngine.runMermaid(contentEl), renderingEngine.runGraphviz(contentEl)]).then(() =>
-    wireDiagramLightbox(contentEl),
-  );
+  void Promise.all([
+    renderingEngine.runMermaid(contentEl),
+    renderingEngine.runGraphviz(contentEl),
+    renderingEngine.runD2(contentEl),
+  ]).then(() => wireDiagramLightbox(contentEl));
 }
 
 requireEl('mode-rendered').addEventListener('click', afterModeChange);
@@ -883,6 +886,7 @@ function renderPresentationSlide(): void {
   lightboxCanvasEl.appendChild(rendered);
   void renderingEngine.runMermaid(rendered);
   void renderingEngine.runGraphviz(rendered);
+  void renderingEngine.runD2(rendered);
 
   presentationCounterEl.textContent = `${presentationIndex + 1} / ${presentationSlides.length}`;
   presentationPrevBtn.disabled = presentationIndex === 0;

@@ -10,19 +10,28 @@
  * fences are wrapped and their source stashed on data-mermaid-source before
  * mermaid.run() replaces the wrapper's contents with a rendered SVG. Graphviz
  * (`.dot`/`.graphviz`) fences follow the identical wrap/stash-source pattern
- * via data-graphviz-source, but render through `runGraphviz`.
+ * via data-graphviz-source, but render through `runGraphviz`. D2 (`.d2`)
+ * fences follow the same pattern again via data-d2-source, rendering through
+ * `runD2`.
  *
  * Dependency graph: imports state.ts and domHelpers.ts only (see state.ts header for the full graph).
  *
  * marked/mermaid are UMD globals (see src/types.d.ts) loaded via <script> in
  * index.html, not npm imports - see that file's header for why. `@viz-js/viz`
- * (Graphviz) is different: it's a real npm dependency, but never statically
- * imported here - it's `await import()`-ed lazily inside `runGraphviz`, and
- * only when a `.graphviz-target` is actually present, so its ~5MB WASM
- * payload never loads for the (common) case of a document with no Graphviz
- * fences. This is a deliberate deviation from the Mermaid/UMD-global
- * approach: dynamic import achieves the same "keep it off the eagerly-loaded
- * path" goal without a vendor <script> tag.
+ * (Graphviz) and `@terrastruct/d2` (D2) are different: both are real npm
+ * dependencies, but neither is ever statically imported here - each is
+ * `await import()`-ed lazily inside its `run*` method, and only when a
+ * matching `.graphviz-target`/`.d2-target` is actually present, so their
+ * multi-MB WASM payloads never load for the (common) case of a document with
+ * no diagram fences of that kind. This is a deliberate deviation from the
+ * Mermaid/UMD-global approach: dynamic import achieves the same "keep it off
+ * the eagerly-loaded path" goal without a vendor <script> tag. D2's package
+ * (`@terrastruct/d2@0.1.33`) ships a self-contained browser build
+ * (`dist/browser/index.js`, selected automatically by Vite/Rollup's
+ * "browser" export condition) that spins up its own webworker internally via
+ * a `Blob`/`URL.createObjectURL` - it does not need Vite's
+ * `new Worker(new URL(...))` pattern or a `?worker` import suffix, since it
+ * never references an external worker script file at runtime.
  */
 import type { StateManager, ViewMode } from './state';
 import { escapeAttr, normalizeRelativePath, resolveAssetUrl } from './domHelpers';
@@ -64,6 +73,7 @@ export class RenderingEngine {
     container.innerHTML = marked.parse(markdown) as string;
     this.wrapMermaidFences(container);
     this.wrapGraphvizFences(container);
+    this.wrapD2Fences(container);
     return container;
   }
 
@@ -108,6 +118,37 @@ export class RenderingEngine {
     return results;
   }
 
+  /**
+   * Renders every `.d2-target` under `root` to SVG via `@terrastruct/d2` and inserts the result
+   * in place. Mirrors `runGraphviz`'s shape exactly (must be called after `root` is live in the
+   * document; dynamic `import()` gated on at least one `.d2-target` existing; returns the
+   * resulting SVGs for lightbox wiring). D2's `compile()`/`render()` return an SVG *string*
+   * rather than an SVGElement (unlike `@viz-js/viz`'s `renderSVGElement`), so it's parsed via
+   * `DOMParser` before insertion.
+   */
+  async runD2(root: HTMLElement): Promise<SVGElement[]> {
+    const targets = root.querySelectorAll<HTMLElement>('.d2-target');
+    if (targets.length === 0) return [];
+
+    const { D2 } = await import('@terrastruct/d2');
+    const d2 = new D2();
+    const results: SVGElement[] = [];
+    for (const target of targets) {
+      const wrap = target.closest<HTMLElement>('.d2-wrap');
+      const source = wrap?.dataset.d2Source ?? '';
+      try {
+        const { diagram, renderOptions } = await d2.compile(source);
+        const svgMarkup = await d2.render(diagram, renderOptions);
+        const svg = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml').documentElement;
+        target.replaceChildren(svg);
+        results.push(svg as unknown as SVGElement);
+      } catch (err) {
+        target.textContent = `D2 render error: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    return results;
+  }
+
   // Converts <pre><code class="language-mermaid"> blocks emitted by marked into .mermaid-wrap
   // divs, stashing the raw diagram source on data-mermaid-source before mermaid.run() (see
   // runMermaid) overwrites .mermaid-target with a rendered SVG - this is what the
@@ -147,6 +188,27 @@ export class RenderingEngine {
       wrap.className = 'graphviz-wrap';
       wrap.dataset.graphvizSource = source;
       wrap.innerHTML = '<div class="zoom-hint">click to zoom</div><div class="graphviz-target"></div>';
+      pre.replaceWith(wrap);
+    }
+  }
+
+  // Converts <pre><code class="language-d2"> blocks emitted by marked into .d2-wrap divs,
+  // stashing the raw D2 source on data-d2-source before runD2 overwrites .d2-target with a
+  // rendered SVG - this is what the copy-as-markdown turndown rule reads to reconstruct the
+  // original fence. Mirrors wrapGraphvizFences exactly; kept separate for the same reason
+  // (each engine's render call shape is different enough that a shared helper wouldn't pay for
+  // itself).
+  private wrapD2Fences(container: HTMLElement): void {
+    const blocks = container.querySelectorAll<HTMLElement>('code.language-d2');
+    for (const block of blocks) {
+      const source = block.textContent ?? '';
+      const pre = block.parentElement;
+      if (!pre) continue;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'd2-wrap';
+      wrap.dataset.d2Source = source;
+      wrap.innerHTML = '<div class="zoom-hint">click to zoom</div><div class="d2-target"></div>';
       pre.replaceWith(wrap);
     }
   }
