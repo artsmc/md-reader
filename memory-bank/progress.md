@@ -33,11 +33,16 @@
   round-trip
 - PWA installability with offline app-shell caching (network-first service
   worker, `CACHE_VERSION = 'v2'`)
+- Ask-your-docs AI panel (Phase 9): toolbar-toggled chat side panel
+  (`src/chatManager.ts`) backed by an isolated `ai-service/` subprocess
+  (own `package.json`, zero new deps in the core app) running a Mastra
+  `docs-qa` agent over real `titan-embed-text-v2` vector retrieval via the
+  LiteLLM sandbox, proxied through a new `POST /api/ask` route in
+  `server.js`; cheap-by-default model routing with a "Smart model" toggle,
+  graceful "AI service unavailable" degradation when `ai-service` isn't
+  running, re-indexes automatically on root switch
 
 ## What's Left to Build
-- [ ] Phase 9: Ask-your-docs AI panel — isolated `ai-service/` + Mastra
-      agent + LiteLLM (real vector retrieval via `titan-embed-text-v2`,
-      not keyword stuffing)
 - [ ] Phase 10: Toolbar UX polish (user-requested mid-session) — grouped
       view/action button clusters with a divider, consistent sizing,
       restyled Present button; plus a pre-existing Mermaid lightbox
@@ -45,18 +50,20 @@
       `specs/overnight-plan.md`, not yet implemented)
 
 ## Current Status
-Phases 1-8 shipped, gated, and interactively verified. This is an overnight
+Phases 1-9 shipped, gated, and interactively verified. This is an overnight
 autonomous build (user granted full autonomy, went offline) — see
 `activeContext.md`'s Current Focus for the live status and
 `specs/overnight-plan.md` for the full plan including Phase 10's two
 user-requested additions.
 
 ## Known Issues
-None open in shipped phases. Every bug found this session (across all
-eight completed phases) was found and fixed before that phase was declared
-done — see `activeContext.md`'s per-phase entries for the full list (Phase
-8 is the first phase this session where independent follow-up testing
-found nothing beyond what the phase's own verification already caught).
+None open in shipped phases. Every bug found this session (across all nine
+completed phases) was found and fixed before that phase was declared done
+— see `activeContext.md`'s per-phase entries for the full list (Phase 8 is
+the only phase this session where independent follow-up testing found
+nothing beyond what the phase's own verification already caught; Phase 9's
+follow-up pass found one real Escape-priority-ordering regression and one
+uncommitted-CSS gap, both fixed and re-verified before shipping).
 The one known-but-not-yet-fixed issue is the Mermaid lightbox off-center/
 clipping bug, explicitly scheduled for Phase 10 with its root cause already
 diagnosed (`svgPanZoom()` measures the lightbox container synchronously,

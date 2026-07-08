@@ -10,9 +10,10 @@ off-center/clipping in the zoom lightbox) — this became **Phase 10**,
 scheduled last, and the goal was extended to cover it. Task tracker: tasks
 #12-18 (one per phase, 4 through 10).
 
-**Phases 4-8 done** (cross-root search, fuzzy quick-open, heading outline,
-HTML mini-browser + presentation mode, diagram-as-code). **Phase 9 next**
-(ask-your-docs). This project also now has its own root `CLAUDE.md`
+**Phases 4-9 done** (cross-root search, fuzzy quick-open, heading outline,
+HTML mini-browser + presentation mode, diagram-as-code, ask-your-docs AI
+panel). **Phase 10 next** (toolbar UX polish). This project also now has
+its own root `CLAUDE.md`
 (created during Phase 4, unprompted but accurate — see git history, kept
 up to date each phase since) with an endpoints table, module graph,
 localStorage key ownership table, and CSS conventions; it loads
@@ -241,12 +242,69 @@ and interactively verified as of the end of Phase 3.
   since that class of "measure/gate is claimed correct but isn't" bug had
   already bitten this session twice (Phase 6, Phase 7).
 
+- **Phase 9 (done):** Ask-your-docs AI panel — new isolated `ai-service/`
+  subdir (own `package.json`/`tsconfig.json`/lockfile, zero new deps in the
+  core app's `package.json` — confirmed via `git diff <pre-phase-9-commit>
+  HEAD -- package.json` showing no changes) running a loopback-only
+  (`127.0.0.1:4401`) HTTP server with a single Mastra `docs-qa` Agent and
+  one `readDocFile` tool. Markdown corpus under the active root is chunked
+  on H2/H3 boundaries, batch-embedded via `titan-embed-text-v2` through the
+  LiteLLM sandbox (real cosine-similarity vector retrieval, not keyword
+  stuffing), re-indexed whenever `POST /ask`'s `root` differs from the
+  currently-indexed one. New `POST /api/ask` route in `server.js` proxies
+  to `ai-service`, translating `ECONNREFUSED`/timeout into a clean 503
+  `service_unavailable` rather than ever forwarding a raw error/stack.
+  New `src/chatManager.ts` (standalone module, mirrors `dirPicker.ts`'s
+  generation-counter guard exactly — increments before the fetch, re-checks
+  after the fetch resolves *and* again after `.json()` — so a mid-flight
+  root switch can't render a stale answer over the new root's empty panel).
+  Cheap-by-default model routing (`claude-3-haiku`) with a "Smart model"
+  checkbox escalating to `claude-4.5-sonnet`. Explicitly scoped as an MVP
+  foundation for the user's stated future vision ("render live specs from
+  living code") — that broader vision was NOT built this phase.
+  **Verified live end-to-end against the real LiteLLM sandbox** (not just
+  code-traced): asked a real question against a root with actual markdown
+  content and got a correctly-sourced answer in under 2 seconds; killed
+  `ai-service` mid-session and confirmed "AI service unavailable" appeared
+  within about 2 seconds while the rest of the app (sidebar, tabs, search)
+  kept working normally; restarted `ai-service`, switched to a different
+  root, and asked immediately — the answer correctly reflected the new
+  root's content, not the previous root's; toggled "Smart model" and
+  confirmed via `agent-browser network requests` that the actual POST body
+  changed to `model: "smart"`. Also confirmed via `grep` that
+  `LITELLM_API_KEY` never appears anywhere under `src/` or `server.js`
+  (browser-reachable code), and that no `.env` file was ever committed to
+  git history (`ai-service/.env` is a gitignored symlink to the repo-root
+  `.env`).
+  **One real bug found by this live pass, not caught by the phase's own
+  code-trace-only verification:** the Phase 9 task spec said to add
+  `chat.isOpen()` to `app.ts`'s single centralized Escape handler "after
+  `palette.isOpen()`, before `rootModal`" — which the implementation
+  satisfied literally, but placed the new `chat.isOpen()` branch *before*
+  the pre-existing `dirPicker.isDropdownOpen()` branch. Since the chat
+  panel is a persistent side panel (toggled independently, not a modal) it
+  can stay open at the same time as the root-directory autocomplete
+  dropdown; with chat ranked first, pressing Escape while both were open
+  closed the chat panel instead of the topmost dropdown, leaving the
+  dropdown open and requiring a second Escape press. Reproduced live
+  (screenshot showing the dropdown surviving Escape, chat panel gone), then
+  fixed by moving `chat.isOpen()` to after `dirPicker.isDropdownOpen()`
+  (same reasoning as dirPicker already outranking `rootModal`: transient
+  dropdowns close before persistent panels/modals), and re-verified all
+  three Escape layers close in the correct order one press at a time.
+  **A second, smaller gap found by the same pass:** Phase 6's CSS
+  (`#chat-panel`, `.chat-msg--user/--ai/--loading/--error`, `.chat-sources`)
+  was fully implemented and rendering correctly in every live screenshot,
+  but had never actually been committed — caught by `git status` showing
+  it still unstaged, same class of gap as Phase 7's Task 8 CSS. Committed
+  alongside the Escape-order fix.
+
 ## Next Steps
-Phase 9 (ask-your-docs: Mastra + LiteLLM) next. Then 10 (toolbar UX polish
-+ Mermaid lightbox off-center/clipping fix — see `specs/overnight-plan.md`
-for full detail on both, including the root-cause diagnosis for the
-lightbox bug written
-*before* implementation, from reading `openLightbox()`'s code).
+Phase 10 (toolbar UX polish + Mermaid lightbox off-center/clipping fix —
+see `specs/overnight-plan.md` for full detail on both, including the
+root-cause diagnosis for the lightbox bug written *before* implementation,
+from reading `openLightbox()`'s code) is next and is the last phase of the
+overnight plan.
 
 ## Blockers
 None currently.
@@ -338,3 +396,32 @@ None currently.
   actually gone." Verification quality doesn't eliminate the need for a
   second, independent look; it just raises the bar for what the second
   look needs to catch.
+- **Satisfying a spec's ordering constraint literally ("after X, before Y")
+  is not the same as satisfying it correctly when a third, pre-existing
+  element sits between X and Y.** Phase 9's task spec said to insert
+  `chat.isOpen()` "after `palette.isOpen()`, before `rootModal`" in the
+  Escape chain; the implementation did exactly that, but landed the new
+  branch ahead of the pre-existing `dirPicker.isDropdownOpen()` branch,
+  which the spec never mentioned at all. The two elements can be open
+  together in practice (chat is a persistent panel, the dropdown a
+  transient one), so the omission only surfaces as a bug in that combined
+  state — invisible to a code trace that reads the diff in isolation and
+  confirms it matches the literal spec wording. Only actually opening both
+  at once and pressing Escape (this session's second Escape-priority
+  finding, after the Phase 5 palette/Escape bug) revealed it. When a spec
+  says "insert branch B between A and C" in an existing priority chain,
+  explicitly check every *other* branch already in that chain for whether B
+  can coexist with it, not just whether the two branches the spec named are
+  satisfied.
+- **A phase can pass every static gate (lint/tsc/build) and every
+  code-trace check the task explicitly listed, and still ship with real
+  bugs that only interactive, both-things-open-at-once testing catches.**
+  Phase 9's own explicit verification checklist (generation-counter guard,
+  path-traversal rejection, empty-corpus short-circuit, single Escape
+  listener, clean error shapes) was thorough and every item on it was
+  correct — the Escape-ordering bug above was a case the checklist's own
+  wording didn't cover, not a checklist item done sloppily. Reinforces the
+  Phase 7 zoom-button lesson from the opposite angle: even a *good*
+  checklist needs a live "drive the actual UI, try to break combined
+  states" pass on top of it, because a checklist enumerates known risks and
+  combined-state bugs are, by nature, the ones nobody thought to enumerate.
