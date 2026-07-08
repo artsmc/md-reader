@@ -37,7 +37,7 @@ export class FileManager {
       this.tabScrollPositions.set(currentPath, previousScrollTop);
     }
 
-    const content = await this.fetchAndCache(path);
+    const content = path.toLowerCase().endsWith('.md') ? await this.fetchAndCache(path) : null;
     const nextTabs = openTabs.includes(path) ? openTabs : [...openTabs, path];
 
     this.stateManager.setState({
