@@ -13,6 +13,7 @@
 
 import { animate } from 'motion';
 import { ChatHistoryManager } from './chatHistory';
+import { parseChatMarkdown } from './chatMarkdown';
 
 const STATE_KEY = 'md-reader-state';
 const ANIMATION_DURATION = 0.2;
@@ -104,6 +105,17 @@ export class ChatManager {
     }
     this._messagesEl.appendChild(this._emptyStateEl);
 
+    // Relative-link interception: AI answers render via the isolated marked
+    // instance (no data-doc-link wiring), so a relative `.md` link would
+    // otherwise navigate the browser to a 404. Block navigation for any
+    // non-http(s) anchor; external links pass through unchanged.
+    this._messagesEl.addEventListener('click', (e) => {
+      const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
+      if (a && !/^https?:\/\//.test(a.getAttribute('href') ?? '')) {
+        e.preventDefault();
+      }
+    });
+
     this._panelEl.appendChild(this._messagesEl);
 
     this._historyPanelEl = document.createElement('div');
@@ -129,7 +141,7 @@ export class ChatManager {
     this._smartCheckboxEl = document.createElement('input');
     this._smartCheckboxEl.type = 'checkbox';
     this._smartCheckboxEl.id = 'chat-smart-toggle';
-    smartLabel.append(this._smartCheckboxEl, document.createTextNode('Smart model'));
+    smartLabel.append(this._smartCheckboxEl, 'Smart model');
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';
@@ -256,7 +268,7 @@ export class ChatManager {
 
   private renderAnswer(data: AskResponse): void {
     const el = this.appendMessage('chat-msg chat-msg--ai');
-    el.appendChild(document.createTextNode(data.answer ?? ''));
+    el.innerHTML = parseChatMarkdown(data.answer ?? '');
 
     const sources = data.sources ?? [];
     if (sources.length > 0) {
