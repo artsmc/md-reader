@@ -567,6 +567,7 @@ async function renderActiveFile(): Promise<void> {
   placeholderEl.style.display = 'none';
   contentEl.style.display = 'block';
   copyPopover.hide();
+  updatePresentButtonVisibility();
 
   if (currentPath && /\.html?$/i.test(currentPath)) {
     renderHtmlFile(currentPath);
@@ -707,7 +708,19 @@ function openLightbox(svgEl: SVGElement): void {
   });
 }
 
+/**
+ * Closes whatever the `#lightbox` overlay is currently showing. Shared by
+ * the zoom-close button, backdrop click, and the Escape-key chain below -
+ * a single generic "close the overlay" entry point that branches on which
+ * of the two lightbox consumers (Mermaid zoom vs. presentation mode) is
+ * currently active, rather than each caller needing to know which mode is
+ * live.
+ */
 function closeLightbox(): void {
+  if (presentationActive) {
+    exitPresentation();
+    return;
+  }
   lightboxEl.classList.remove('open');
   panZoomInstance?.destroy();
   panZoomInstance = null;
@@ -726,9 +739,181 @@ lightboxEl.addEventListener('click', (e) => {
   if (e.target === lightboxEl) closeLightbox();
 });
 
+// --- Markdown presentation mode ---------------------------------------------------------------
+//
+// Reuses the #lightbox overlay built above for Mermaid zoom - same fixed
+// full-screen backdrop, same `.open` class, same closeLightbox()/Escape
+// wiring - rather than building a second full-screen scaffold. The zoom
+// controls and the presentation controls are mutually exclusive (only one
+// mode ever has the lightbox open at a time), so they're swapped via
+// hidden-class toggles on the same toolbar row instead of two competing
+// overlays.
+
+/**
+ * Splits raw markdown into slide sections on lines that are exactly `---`
+ * on their own line - except when those delimiters are YAML frontmatter's
+ * opening/closing markers. Mirrors Marp's own disambiguation rule: the
+ * first `---` is a frontmatter delimiter only if it is the file's very
+ * first line AND a matching closing `---` appears later in the document;
+ * every other bare `---` is a slide break. A document with zero bare `---`
+ * lines (frontmatter aside) yields a single slide containing the whole
+ * text - never an error/empty result.
+ */
+function splitIntoSlides(raw: string): string[] {
+  const lines = raw.split('\n');
+
+  let frontmatterEndIndex = -1;
+  if (lines.length > 0 && lines[0].trim() === '---') {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === '---') {
+        frontmatterEndIndex = i;
+        break;
+      }
+    }
+  }
+
+  const slides: string[] = [];
+  let current: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const isBareDelimiter = lines[i].trim() === '---';
+    const isFrontmatterDelimiter =
+      frontmatterEndIndex !== -1 && (i === 0 || i === frontmatterEndIndex);
+
+    if (isBareDelimiter && !isFrontmatterDelimiter) {
+      slides.push(current.join('\n'));
+      current = [];
+    } else {
+      current.push(lines[i]);
+    }
+  }
+  slides.push(current.join('\n'));
+
+  return slides;
+}
+
+// "Present" toolbar button - created dynamically (like outline-toggle above)
+// rather than added to index.html, so this feature's whole footprint lives
+// in this one module. Visible only for markdown tabs with real content;
+// hidden for HTML tabs (Task 7's concern) and for the "Could not load
+// file" error state.
+const presentBtn = document.createElement('button');
+presentBtn.id = 'present-btn';
+presentBtn.className = 'hidden';
+presentBtn.title = 'Present as full-screen slides';
+presentBtn.textContent = '▶ Present';
+toolbarEl.appendChild(presentBtn);
+
+/** Shows/hides the Present button based on the active tab's file type and load state. */
+function updatePresentButtonVisibility(): void {
+  const { currentPath, currentRaw } = state.getState();
+  const canPresent = !!currentPath && !/\.html?$/i.test(currentPath) && currentRaw !== null;
+  presentBtn.classList.toggle('hidden', !canPresent);
+}
+
+// Presentation controls, injected into the existing #lightbox-toolbar ahead
+// of the Mermaid zoom buttons (which get hidden for the duration of a
+// presentation, per the mutual-exclusivity note above).
+const lightboxToolbarEl = requireEl('lightbox-toolbar');
+const zoomInBtn = requireEl<HTMLButtonElement>('zoom-in');
+const zoomOutBtn = requireEl<HTMLButtonElement>('zoom-out');
+const zoomResetBtn = requireEl<HTMLButtonElement>('zoom-reset');
+
+const presentationControlsEl = document.createElement('div');
+presentationControlsEl.id = 'lightbox-presentation-controls';
+presentationControlsEl.classList.add('hidden');
+
+const presentationPrevBtn = document.createElement('button');
+presentationPrevBtn.id = 'presentation-prev';
+presentationPrevBtn.type = 'button';
+presentationPrevBtn.textContent = '← Prev';
+
+const presentationCounterEl = document.createElement('span');
+presentationCounterEl.id = 'presentation-counter';
+
+const presentationNextBtn = document.createElement('button');
+presentationNextBtn.id = 'presentation-next';
+presentationNextBtn.type = 'button';
+presentationNextBtn.textContent = 'Next →';
+
+presentationControlsEl.appendChild(presentationPrevBtn);
+presentationControlsEl.appendChild(presentationCounterEl);
+presentationControlsEl.appendChild(presentationNextBtn);
+lightboxToolbarEl.insertBefore(presentationControlsEl, lightboxToolbarEl.firstChild);
+
+let presentationActive = false;
+let presentationSlides: string[] = [];
+let presentationIndex = 0;
+
+function renderPresentationSlide(): void {
+  lightboxCanvasEl.replaceChildren();
+  const slideMarkdown = presentationSlides[presentationIndex] ?? '';
+  const rendered = renderingEngine.render(slideMarkdown, 'rendered');
+  lightboxCanvasEl.appendChild(rendered);
+  void renderingEngine.runMermaid(rendered);
+
+  presentationCounterEl.textContent = `${presentationIndex + 1} / ${presentationSlides.length}`;
+  presentationPrevBtn.disabled = presentationIndex === 0;
+  presentationNextBtn.disabled = presentationIndex >= presentationSlides.length - 1;
+}
+
+function openPresentation(): void {
+  const { currentPath, currentRaw } = state.getState();
+  if (!currentPath || /\.html?$/i.test(currentPath) || currentRaw === null) return;
+
+  presentationSlides = splitIntoSlides(currentRaw);
+  presentationIndex = 0;
+  presentationActive = true;
+
+  zoomInBtn.classList.add('hidden');
+  zoomOutBtn.classList.add('hidden');
+  zoomResetBtn.classList.add('hidden');
+  presentationControlsEl.classList.remove('hidden');
+
+  lightboxEl.classList.add('open');
+  lightboxEl.classList.add('presentation-mode');
+  renderPresentationSlide();
+}
+
+function exitPresentation(): void {
+  presentationActive = false;
+  presentationSlides = [];
+  presentationIndex = 0;
+
+  lightboxEl.classList.remove('open');
+  lightboxEl.classList.remove('presentation-mode');
+  lightboxCanvasEl.replaceChildren();
+
+  presentationControlsEl.classList.add('hidden');
+  zoomInBtn.classList.remove('hidden');
+  zoomOutBtn.classList.remove('hidden');
+  zoomResetBtn.classList.remove('hidden');
+}
+
+function goToNextSlide(): void {
+  if (presentationIndex >= presentationSlides.length - 1) return;
+  presentationIndex += 1;
+  renderPresentationSlide();
+}
+
+function goToPrevSlide(): void {
+  if (presentationIndex <= 0) return;
+  presentationIndex -= 1;
+  renderPresentationSlide();
+}
+
+presentBtn.addEventListener('click', openPresentation);
+presentationNextBtn.addEventListener('click', goToNextSlide);
+presentationPrevBtn.addEventListener('click', goToPrevSlide);
+
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (palette.isOpen()) {
+    // Presentation mode is the new highest-priority check in this chain -
+    // ahead of palette/dirPicker/root-modal/lightbox - so Escape always
+    // exits a live presentation first, no matter what else might also be
+    // open. Every other case is unchanged from before this feature.
+    if (presentationActive) {
+      exitPresentation();
+    } else if (palette.isOpen()) {
       palette.close();
     } else if (dirPicker.isDropdownOpen()) {
       dirPicker.closeDropdown();
@@ -737,6 +922,16 @@ document.addEventListener('keydown', (e) => {
     } else {
       closeLightbox();
     }
+    return;
+  }
+
+  if (!presentationActive) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    goToNextSlide();
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    goToPrevSlide();
   }
 });
 
