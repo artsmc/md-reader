@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const { logEvent, getAskHistory, deleteAskHistory } = require('./activityDb');
+const { saveAdhocFile, listAdhocFiles, getAdhocFile, deleteAdhocFile } = require('./adhocDb');
 
 let ROOT_DIR = path.resolve(process.env.MD_READER_ROOT || '/home/artsmc/applications');
 const PORT = parseInt(process.env.MD_READER_PORT || '4400', 10);
@@ -483,6 +484,63 @@ app.post('/api/activity', (req, res) => {
     return res.status(400).json({ error: 'invalid_data' });
   logEvent('quick_open', root, { path: data.path });
   res.status(204).end();
+});
+
+const MAX_ADHOC_CONTENT_LENGTH = 10_485_760;
+
+app.post('/api/adhoc', (req, res) => {
+  // No resolveSafe() needed — content goes to SQLite, not the filesystem.
+  const { name, fileType, content } = req.body || {};
+  if (typeof name !== 'string' || !name.length || typeof content !== 'string') {
+    return res.status(400).json({ error: 'Missing required fields' });
+  }
+  if (fileType !== 'md' && fileType !== 'html') {
+    return res.status(400).json({ error: 'Invalid fileType' });
+  }
+  if (content.length > MAX_ADHOC_CONTENT_LENGTH) {
+    return res.status(413).json({ error: 'Content too large (max 10 MB)' });
+  }
+
+  const result = saveAdhocFile(name, fileType, content);
+  if (!result) {
+    return res.status(500).json({ error: 'Failed to save file' });
+  }
+
+  logEvent('adhoc_open', ROOT_DIR, { name, fileType });
+  res.status(200).json({ id: result.id });
+});
+
+app.get('/api/adhoc', (req, res) => {
+  try {
+    res.status(200).json(listAdhocFiles());
+  } catch {
+    res.status(500).json({ error: 'Failed to list files' });
+  }
+});
+
+app.get('/api/adhoc/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isFinite(id) || id < 1) {
+    return res.status(400).json({ error: 'Invalid id' });
+  }
+  const file = getAdhocFile(id);
+  if (!file) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  res.status(200).json(file);
+});
+
+app.delete('/api/adhoc/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isFinite(id) || id < 1) {
+    return res.status(400).json({ error: 'Invalid id' });
+  }
+  try {
+    const result = deleteAdhocFile(id);
+    res.status(200).json({ deleted: result.deleted });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete file' });
+  }
 });
 
 // Vite runs as Express middleware (middlewareMode) rather than its own HTTP
