@@ -7,35 +7,54 @@
 - Copy-highlighted-text popover (visual & raw mode)
 - Runtime root-directory switching (Phase 1): modal, `POST /api/root`
   validation, state reset, persistence across reloads
-- Autocomplete directory picker (Phase 2): Recent (localStorage history,
-  max 10) + Nearby (filesystem siblings, max 20, prefix-filtered) sections,
-  keyboard navigation (arrows + Enter, wrapping), click-to-select,
-  click-outside-to-close, context-aware Escape (dropdown → modal →
-  lightbox) — confirmed working end-to-end in-browser
-- Dir-picker polish pass (Phase 3): Pinned directories (separate
-  `md-reader-dir-pins` localStorage key, no cap, dedup'd out of the
-  rendered Recent list without mutating history), per-entry removal from
-  Recent via a hover-revealed × button, inline "Could not load
-  suggestions" error after 2 consecutive `/api/nearby-dirs` failures
-  (resets on next success), category-distinct left-border accents (amber
-  Pinned / blue Recent / teal Nearby) — confirmed working end-to-end via
-  `agent-browser` automated interactive testing
+- Autocomplete directory picker (Phase 2): Recent + Nearby suggestion
+  dropdown, keyboard navigation, click-outside-to-close, context-aware
+  Escape
+- Dir-picker polish pass (Phase 3): pinned directories, per-entry Recent
+  removal, inline error state on repeated fetch failures, category-distinct
+  accents
+- Cross-root search (Phase 4): `GET /api/search-multi` fans the existing
+  search logic out across pinned+recent roots, results grouped by root;
+  clicking a cross-root result switches root then opens the file
+- Fuzzy quick-open palette (Phase 5): `Ctrl`/`Cmd+P`, fzf-style scoring
+  over the current root's markdown files
+- Heading outline/TOC (Phase 6): collapsible sidebar panel, click-to-scroll,
+  correctly empty in Raw mode, rebuilds cleanly on every tab/mode change
+- HTML mini-browser + presentation mode (Phase 7): `.html`/`.htm` files
+  browsable in the tree, sandboxed-by-default iframe viewing with an
+  explicit non-persisted "Enable scripts" trust toggle, full-screen
+  presentation mode for both markdown (`---`-delimited slides, correctly
+  excluding frontmatter and setext headings) and HTML decks (scripts
+  enabled by default, reusing the same `#lightbox` chrome as Mermaid zoom)
 - PWA installability with offline app-shell caching (network-first service
   worker, `CACHE_VERSION = 'v2'`)
 
 ## What's Left to Build
-Nothing currently planned beyond the four phases above. Next feature work
-is unscoped.
+- [ ] Phase 8: Diagram-as-code — Graphviz (`@viz-js/viz`, required) and D2
+      (`@terrastruct/d2`, optional/stretch given its 59.8MB size and
+      webworker requirement)
+- [ ] Phase 9: Ask-your-docs AI panel — isolated `ai-service/` + Mastra
+      agent + LiteLLM (real vector retrieval via `titan-embed-text-v2`,
+      not keyword stuffing)
+- [ ] Phase 10: Toolbar UX polish (user-requested mid-session) — grouped
+      view/action button clusters with a divider, consistent sizing,
+      restyled Present button; plus a pre-existing Mermaid lightbox
+      off-center/clipping bug (root-caused, fix documented in
+      `specs/overnight-plan.md`, not yet implemented)
 
 ## Current Status
-Phase 3 shipped and verified. All three phases of the runtime root-switcher
-feature (dynamic root switching → autocomplete picker → pin/remove/error-
-state polish) are complete, committed, and interactively tested.
+Phases 1-7 shipped, gated, and interactively verified. This is an overnight
+autonomous build (user granted full autonomy, went offline) — see
+`activeContext.md`'s Current Focus for the live status and
+`specs/overnight-plan.md` for the full plan including Phase 10's two
+user-requested additions.
 
 ## Known Issues
-None open. All three Phase 2 dropdown bugs (wrong DOM container,
-click-outside targeting, and the `isDropdownOpen()` stale-response guard
-that blocked first-ever renders) were found and fixed — see
-`activeContext.md` for details. Phase 3's extra-scrutiny verification pass
-(explicitly re-checking for the same bug classes) found zero new bugs,
-confirmed by interactive browser testing.
+None open in shipped phases. Every bug found this session (across all
+seven completed phases) was found and fixed before that phase was declared
+done — see `activeContext.md`'s per-phase entries for the full list. The
+one known-but-not-yet-fixed issue is the Mermaid lightbox off-center/
+clipping bug, explicitly scheduled for Phase 10 with its root cause already
+diagnosed (`svgPanZoom()` measures the lightbox container synchronously,
+same tick as the `.open` class toggle that makes it visible — before the
+browser has necessarily laid it out).

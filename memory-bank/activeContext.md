@@ -1,23 +1,23 @@
 # Active Context
 
 ## Current Focus
-**Overnight autonomous build in progress (Phases 4-9), self-approved.** User
-granted full autonomy — plan, self-approve, execute, test, validate, gate,
-commit — for six new features, then went offline for the night. Full plan:
-`specs/overnight-plan.md`. Do not wait for user confirmation on scope or
-architecture decisions already made in that plan; they are final unless the
-user revisits them. Task tracker: tasks #12-17 (one per phase, 4 through 9).
+**Overnight autonomous build in progress (Phases 4-10), self-approved.**
+User granted full autonomy — plan, self-approve, execute, test, validate,
+gate, commit — for six new features, then went offline for the night. Full
+plan: `specs/overnight-plan.md`. Mid-session, user came back briefly with
+live screenshot feedback (toolbar looked uncleaned; Mermaid diagrams
+off-center/clipping in the zoom lightbox) — this became **Phase 10**,
+scheduled last, and the goal was extended to cover it. Task tracker: tasks
+#12-18 (one per phase, 4 through 10).
 
-**Phases 4-6 done** (cross-root search, fuzzy quick-open, heading outline).
-**Phase 7 next** (HTML mini-browser + presentation mode) — this is the
-highest-risk remaining phase before Phase 9, since it changes
-`FileManager.openFile()`, which every tab interaction in the app flows
-through. This project also now has its own root `CLAUDE.md` (created
-during Phase 4, unprompted but accurate — see git history, kept up to date
-each phase since) with an endpoints table, module graph, localStorage key
-ownership table, and CSS conventions; it loads automatically for every
-subsequent phase's agents and is the fastest way to get oriented, faster
-than re-reading this file.
+**Phases 4-7 done** (cross-root search, fuzzy quick-open, heading outline,
+HTML mini-browser + presentation mode). **Phase 8 next**
+(diagram-as-code). This project also now has its own root `CLAUDE.md`
+(created during Phase 4, unprompted but accurate — see git history, kept
+up to date each phase since) with an endpoints table, module graph,
+localStorage key ownership table, and CSS conventions; it loads
+automatically for every subsequent phase's agents and is the fastest way
+to get oriented, faster than re-reading this file.
 
 **Quick-open is markdown-only by design** (`GET /api/all-files` reuses
 `collectMdFiles`, same as content search) — do not expect `.ts`/other
@@ -172,9 +172,56 @@ and interactively verified as of the end of Phase 3.
   elements — a code trace alone would not have surfaced this, since the
   bug only manifests after a *second* toggle). Both fixed and verified via
   `agent-browser` before commit.
+- **Phase 7 (done):** HTML mini-browser + presentation mode — the biggest,
+  riskiest phase of the night (8 agents, ~5.6 hours, changed
+  `FileManager.openFile()` which every tab interaction flows through).
+  `.html`/`.htm` files now show in the tree (🌐 icon vs 📄), open in a
+  sandboxed iframe (`allow-same-origin` only) via a new `GET /raw-html`
+  route, with an explicit "Enable scripts" trust toggle that is never
+  persisted (always starts sandboxed on reopen). Markdown files gained a
+  "Present" full-screen slide mode (splits on blank-line-delimited `---`,
+  correctly excluding YAML frontmatter delimiters and setext headings),
+  and HTML files gained their own presentation mode that enables scripts
+  by default (reveal.js/Marp-style decks need their own JS to navigate) —
+  both reuse the existing `#lightbox` overlay chrome rather than building
+  new scaffolding. **Four real bugs found and fixed, three by the
+  workflow's own verification wave and one by my own follow-up interactive
+  testing:**
+  1. Escape did nothing while presenting a scripts-enabled HTML deck once
+     the deck's own JS focused its iframe — keydown events inside an
+     iframe's own document don't bubble to the parent's centralized Escape
+     chain. Fixed by also listening on the iframe's `contentDocument`
+     (reachable since `allow-same-origin` is always set).
+  2. `splitIntoSlides()` treated any bare `---` as a slide break with no
+     blank-line check, so a Markdown setext H2 (`Heading\n---`, no blank
+     line before the `---`) was misread as a slide boundary, splitting the
+     heading from its content. Fixed by requiring blank lines (or file
+     start/end) on both sides of a bare `---`.
+  3. The Task 8 CSS (HTML viewer, trust banner, Present button,
+     presentation-mode styling) existed only in the working tree and was
+     never committed, despite the verification task's premise that all
+     prior tasks were committed — caught by the verification wave actually
+     checking `git status`, not just trusting the task list.
+  4. **Found only by my own interactive `agent-browser` pass, after the
+     workflow reported done:** `app.ts` correctly toggles the `hidden`
+     class on the Mermaid zoom buttons (`#zoom-in`/`#zoom-out`/
+     `#zoom-reset`) for the duration of any presentation — confirmed by an
+     explicit design comment stating exactly this intent — but no CSS rule
+     ever defined what `.hidden` does for those three elements. This
+     codebase has no generic `.hidden { display: none }` utility class
+     (13+ elements each define their own `#id.hidden` rule); these three
+     never got one, so the buttons stayed fully visible and clickable
+     throughout every presentation despite the JS "hiding" them correctly.
+     Confirmed via a live screenshot showing all three still rendered, then
+     via direct DOM inspection (`class="hidden"` present, but visually
+     unchanged) before fixing.
 
 ## Next Steps
-Phase 7 (HTML mini-browser + presentation mode) execution next. Then 8, 9.
+Phase 8 (diagram-as-code: Graphviz required, D2 optional/stretch) next.
+Then 9 (ask-your-docs), then 10 (toolbar UX polish + Mermaid lightbox
+off-center/clipping fix — see `specs/overnight-plan.md` for full detail on
+both, including the root-cause diagnosis for the lightbox bug written
+*before* implementation, from reading `openLightbox()`'s code).
 
 ## Blockers
 None currently.
@@ -240,3 +287,29 @@ None currently.
   re-test every OTHER code path that also appends to or clears that
   element, not just the path the fix was aimed at — and test the
   repeated/toggled case, not just the first occurrence.
+- **This codebase's "every hideable element needs its own `#id.hidden`
+  rule" convention (no generic `.hidden` utility class) is a trap for any
+  agent that assumes `.hidden` just works everywhere once toggled.** The
+  Phase 6 CSS-guessing bug and this Phase 7 bug are the same underlying
+  convention biting from two different directions: Phase 6 wrote CSS
+  selectors for classes the JS never rendered (dead CSS, harmless); Phase 7
+  wrote JS that toggled `.hidden` correctly but nobody wrote the matching
+  CSS rule (dead JS intent, silently no-op — the buttons stayed visible
+  the whole time despite "being hidden"). Neither failure mode throws an
+  error or fails a type check; both only show up by actually looking at
+  the rendered page. Any future task that introduces a new hideable
+  element should explicitly grep for an existing `#similar-element.hidden`
+  rule to copy the pattern from, and any verification pass should
+  explicitly screenshot the "hidden" state, not just trust that a
+  `classList.add('hidden')` call means the element disappeared.
+- **A workflow's own verification wave completing successfully does not
+  mean the feature is done — always run your own independent interactive
+  pass afterward, even after a verification wave already found and fixed
+  real bugs.** Phase 7's own Wave 6 found and fixed three real, distinct
+  bugs through careful code tracing and live testing — a thorough job by
+  any measure — and the zoom-button bug above still slipped through it
+  anyway, because nobody's checklist happened to include "screenshot the
+  presentation-mode toolbar and visually confirm which buttons are
+  actually gone." Verification quality doesn't eliminate the need for a
+  second, independent look; it just raises the bar for what the second
+  look needs to catch.
