@@ -1542,6 +1542,16 @@ html, body {
 
 /* Phase 12: Activity Log / Chat History */
 
+/* Chat/History tab visibility — established .hidden-class convention (see
+   #toolbar.hidden, #tabbar.hidden, etc.). The native `hidden` attribute is
+   NOT used here because #chat-messages/#chat-input-row already set `display`
+   directly, and an ID selector always beats the UA [hidden] rule. */
+#chat-messages.hidden,
+#chat-input-row.hidden,
+#chat-history-panel.hidden {
+  display: none;
+}
+
 /* Chat/History tab toggle — verbatim copy of .search-scope-toggle shape */
 .chat-tab-toggle {
   display: flex;

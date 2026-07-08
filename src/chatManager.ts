@@ -108,7 +108,7 @@ export class ChatManager {
 
     this._historyPanelEl = document.createElement('div');
     this._historyPanelEl.id = 'chat-history-panel';
-    this._historyPanelEl.hidden = true;
+    this._historyPanelEl.classList.add('hidden');
     this._panelEl.appendChild(this._historyPanelEl);
 
     this._chatHistory = new ChatHistoryManager(this._historyPanelEl, (q, a, s) =>
@@ -151,16 +151,16 @@ export class ChatManager {
     chatTabBtn.addEventListener('click', () => {
       chatTabBtn.classList.add('is-active');
       histTabBtn.classList.remove('is-active');
-      this._messagesEl!.hidden = false;
-      form.hidden = false;
-      this._historyPanelEl.hidden = true;
+      this._messagesEl!.classList.remove('hidden');
+      form.classList.remove('hidden');
+      this._historyPanelEl.classList.add('hidden');
     });
     histTabBtn.addEventListener('click', () => {
       histTabBtn.classList.add('is-active');
       chatTabBtn.classList.remove('is-active');
-      this._messagesEl!.hidden = true;
-      form.hidden = true;
-      this._historyPanelEl.hidden = false;
+      this._messagesEl!.classList.add('hidden');
+      form.classList.add('hidden');
+      this._historyPanelEl.classList.remove('hidden');
       void this._chatHistory?.onActivate();
     });
 
@@ -185,9 +185,9 @@ export class ChatManager {
   public showHistoryEntry(question: string, answer: string, sources: string[]): void {
     this._chatTabBtn.classList.add('is-active');
     this._histTabBtn.classList.remove('is-active');
-    this._messagesEl!.hidden = false;
-    this._formEl.hidden = false;
-    this._historyPanelEl.hidden = true;
+    this._messagesEl!.classList.remove('hidden');
+    this._formEl.classList.remove('hidden');
+    this._historyPanelEl.classList.add('hidden');
 
     this.appendMessage('chat-msg chat-msg--user').textContent = question;
     this.renderAnswer({ answer, sources });
