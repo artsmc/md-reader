@@ -1,10 +1,11 @@
 /**
  * domHelpers.ts - DOM & clipboard utilities, path resolution, TurndownService singleton.
  *
- * Extracted from public/app.js (lines 63-198). Pure utility module: no imports
- * from other src modules. Callers pass in whatever DOM/state context (content
- * container, current path, view mode) these functions need, so this module
- * never reaches for globals of its own.
+ * Extracted from public/app.js (lines 63-198, 446-461, 701-726). Pure utility
+ * module: no imports from other src modules. Callers pass in whatever
+ * DOM/state context (content container, current path, view mode, expanded
+ * paths) these functions need, so this module never reaches for globals of
+ * its own.
  */
 import { TurndownService } from 'turndown';
 
@@ -130,4 +131,62 @@ export async function copyToClipboard(text: string): Promise<void> {
   textarea.select();
   document.execCommand('copy');
   textarea.remove();
+}
+
+/**
+ * Recursively shows/hides the children of a rendered `.tree-list` element by
+ * `query` (expected pre-trimmed and lowercased). A file matches when its
+ * label text includes the query; a directory matches when its own name
+ * matches (which reveals every descendant regardless of their names) or any
+ * descendant matches. Matching directories have their `.tree-children`
+ * unhidden so results surface without a manual expand click. Returns whether
+ * any child of `listEl` ended up visible.
+ */
+export function filterList(listEl: HTMLElement, query: string): boolean {
+  let anyVisible = false;
+  for (const child of Array.from(listEl.children) as HTMLElement[]) {
+    if (child.classList.contains('tree-file')) {
+      const label = child.querySelector<HTMLElement>('.tree-label');
+      const match = query === '' || (label?.textContent ?? '').toLowerCase().includes(query);
+      child.style.display = match ? '' : 'none';
+      if (match) anyVisible = true;
+    } else if (child.classList.contains('tree-dir')) {
+      const label = child.querySelector<HTMLElement>(':scope > .tree-label');
+      const childrenWrap = child.querySelector<HTMLElement>(':scope > .tree-children');
+      const nestedList = childrenWrap?.querySelector<HTMLElement>(':scope > .tree-list');
+      const selfMatch = query !== '' && (label?.textContent ?? '').toLowerCase().includes(query);
+      const descendantMatch = nestedList ? filterList(nestedList, selfMatch ? '' : query) : false;
+      const visible = query === '' || selfMatch || descendantMatch;
+      child.style.display = visible ? '' : 'none';
+      if (visible) {
+        anyVisible = true;
+        if (query !== '') childrenWrap?.classList.remove('collapsed');
+      }
+    }
+  }
+  return anyVisible;
+}
+
+/**
+ * Expands every ancestor directory of `filePath` in the sidebar tree - used
+ * when jumping to a file via an in-document link or a content search result.
+ * Adds each ancestor to `expandedPaths` (the caller is responsible for
+ * persisting it) and unhides the matching `.tree-children` wrapper for any
+ * ancestor already rendered in the DOM.
+ */
+export function expandAncestors(filePath: string, expandedPaths: Set<string>): void {
+  const parts = filePath.split('/');
+  parts.pop();
+  let acc = '';
+  for (const part of parts) {
+    acc = acc ? `${acc}/${part}` : part;
+    expandedPaths.add(acc);
+    for (const dirEl of document.querySelectorAll<HTMLElement>('.tree-dir')) {
+      if (dirEl.dataset.path === acc) {
+        const childrenWrap = dirEl.querySelector<HTMLElement>(':scope > .tree-children');
+        childrenWrap?.classList.remove('collapsed');
+        break;
+      }
+    }
+  }
 }
