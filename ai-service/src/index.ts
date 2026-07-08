@@ -5,9 +5,10 @@
 import http from 'node:http';
 import { z } from 'zod';
 
-import { chunkCount, embedQuery, indexRoot, searchChunks } from './corpus.js';
+import { buildTree, renderTreeAsText } from './tree.js';
+import type { FileEntry } from './tree.js';
 import { createDocsAgent, setCurrentRoot } from './agent.js';
-import type { AskErrorResponse, AskResponse, Chunk } from './types.js';
+import type { AskErrorResponse, AskResponse } from './types.js';
 
 // --- Process-level error handlers (FRD §4 Q4 / TR.md §11) ---
 // A crash with zero logged output made tonight's failure undiagnosable; these
@@ -36,27 +37,19 @@ const askRequestSchema = z.object({
   model: z.enum(['cheap', 'smart']),
 });
 
-/** Root the corpus is currently indexed against (TR.md §5, "Re-indexing"). */
-let currentRoot: string | null = null;
-/** Prevents concurrent re-index races: a second request waits for the first. */
-let isIndexing = false;
-let indexingPromise: Promise<void> | null = null;
+/**
+ * Heading-tree cache, replaced synchronously on root switch (TR.md §6).
+ * `buildTree` is a pure FS walk + regex parse with no external calls, so the
+ * Phase 9 `isIndexing`/`indexingPromise` concurrency guard is no longer needed.
+ */
+let cachedRoot: string | null = null;
+let cachedTree: FileEntry[] = [];
 
-/** Re-indexes `root` if it differs from `currentRoot`, serializing concurrent callers. */
-async function ensureIndexed(root: string): Promise<void> {
-  while (isIndexing) {
-    await indexingPromise;
-  }
-  if (root === currentRoot) return;
-  isIndexing = true;
-  indexingPromise = indexRoot(root)
-    .then(() => {
-      currentRoot = root;
-    })
-    .finally(() => {
-      isIndexing = false;
-    });
-  await indexingPromise;
+/** Rebuilds the heading tree if `root` differs from the cached root (synchronous). */
+function ensureTree(root: string): void {
+  if (root === cachedRoot) return;
+  cachedTree = buildTree(root);
+  cachedRoot = root;
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: AskResponse | AskErrorResponse): void {
@@ -93,57 +86,41 @@ async function handleAsk(req: http.IncomingMessage, res: http.ServerResponse): P
   }
   const { question, root, model } = parsed.data;
 
+  // Point the readDocFile tool at this root, then build/use the cached
+  // heading tree (synchronous — no async, no embedding, no LLM call).
+  setCurrentRoot(root);
+  ensureTree(root);
+
+  // Empty corpus: answer directly without an LLM call (FRD AC-8).
+  if (cachedTree.length === 0) {
+    sendJson(res, 200, { answer: 'No markdown files found in this root.', sources: [] });
+    return;
+  }
+
+  // Compact h1–h2 outline of the whole corpus becomes the agent's navigation map.
+  const treeText = renderTreeAsText(cachedTree);
+  const prompt = `Corpus outline (file paths and h1–h2 headings):\n${treeText}\n\nQuestion: ${question}`;
+
+  // Run the agent with multi-turn tool calling; collect sources via the
+  // onFileRead callback (only files the agent actually read within budget).
   try {
-    setCurrentRoot(root);
-
-    try {
-      await ensureIndexed(root);
-    } catch (err) {
-      // indexRoot() batch-embeds every chunk; a failure here is a LiteLLM
-      // outage, not an invalid request or a bug in ai-service.
-      // eslint-disable-next-line no-console
-      console.error('[DIAGNOSTIC] ensureIndexed failed:', err);
-      sendJson(res, 502, { error: 'llm_unavailable' });
-      return;
-    }
-
-    // Empty corpus: answer directly without spending an embedding or LLM
-    // call (FRD AC-5).
-    if (chunkCount() === 0) {
-      sendJson(res, 200, { answer: 'No markdown files found in this root.', sources: [] });
-      return;
-    }
-
-    let chunks: Chunk[];
-    let answerText: string;
-    try {
-      const queryVector = await embedQuery(question);
-      chunks = searchChunks(queryVector, 5);
-
-      const context = chunks.map((c) => c.text).join('\n\n---\n\n');
-      const prompt =
-        `Context:\n${context || '(no relevant passages found)'}\n\n` + `Question: ${question}`;
-
-      const agent = createDocsAgent(model);
-      const result = await agent.generate(prompt);
-      answerText = result.text;
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('[DIAGNOSTIC] embed/generate failed:', err);
-      sendJson(res, 502, { error: 'llm_unavailable' });
-      return;
-    }
-
-    const sources = [...new Set(chunks.map((c) => c.path))];
-    sendJson(res, 200, { answer: answerText, sources });
-  } catch {
-    sendJson(res, 500, { error: 'internal_error' });
+    const readPaths: string[] = [];
+    const agent = createDocsAgent(model, (p) => readPaths.push(p));
+    const result = await agent.generate(prompt, { maxSteps: 15 });
+    const sources = [...new Set(readPaths)];
+    sendJson(res, 200, { answer: result.text, sources });
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('[ai-service] agent.generate failed:', err);
+    sendJson(res, 502, { error: 'llm_unavailable' });
   }
 }
 
 const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url === '/ask') {
-    handleAsk(req, res).catch(() => {
+    handleAsk(req, res).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error('[ai-service] unexpected handleAsk error:', err);
       if (!res.headersSent) sendJson(res, 500, { error: 'internal_error' });
     });
     return;
