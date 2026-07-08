@@ -9,6 +9,10 @@
  * NB: only StateManager (for viewMode) and domHelpers are needed here - the
  * FRS lists FileManager as a dependency, but nothing in the original
  * selection/copy logic touches file I/O, so it's intentionally left out.
+ *
+ * Dependency graph: imports state.ts and domHelpers.ts (fileManager.ts is an
+ * allowed dependency per specs/FRS.md but is unused here, as explained
+ * above). See state.ts header for the full graph.
  */
 import type { StateManager } from './state';
 import { copyToClipboard, getSelectionAsMarkdown } from './domHelpers';

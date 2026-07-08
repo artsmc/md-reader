@@ -5,6 +5,8 @@
  * and per-tab scroll positions, and syncs open tabs / current file into
  * StateManager. DOM rendering and scroll restoration remain the caller's
  * responsibility - this module never touches the DOM.
+ *
+ * Dependency graph: imports state.ts only (see state.ts header for the full graph).
  */
 import { StateManager } from './state';
 

@@ -3,6 +3,20 @@
  *
  * Extracted from public/app.js (lines 22-57). No imports from other src
  * modules - this is a leaf dependency that every other module may depend on.
+ *
+ * Module dependency graph (verified acyclic via `npm run type-check`; see
+ * specs/FRS.md "Module Dependencies" for the originating spec):
+ *
+ *   domHelpers.ts   (root - no src imports)
+ *   state.ts        (root - no src imports)
+ *   fileManager.ts  -> state
+ *   rendering.ts    -> state, domHelpers
+ *   viewModes.ts    -> state, rendering
+ *   searchManager.ts -> state, domHelpers
+ *   copyPopover.ts  -> state, domHelpers
+ *   app.ts (future) -> all of the above; no module imports from app.ts
+ *
+ * No circular imports exist between these modules.
  */
 
 const STORAGE_KEY = 'md-reader-state';

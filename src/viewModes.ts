@@ -5,6 +5,8 @@
  * Owns the #mode-rendered / #mode-raw toolbar buttons: keeps their `.active`
  * class in sync with the requested mode, persists the chosen mode to state,
  * and delegates re-rendering of the currently open file to RenderingEngine.
+ *
+ * Dependency graph: imports state.ts and rendering.ts only (see state.ts header for the full graph).
  */
 import { StateManager } from './state';
 import { RenderingEngine } from './rendering';

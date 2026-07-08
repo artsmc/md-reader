@@ -5,6 +5,10 @@
  * panel and the debounced /api/search round trip; the tree-filter recursion
  * itself lives in domHelpers.filterList so it can be shared with the folder
  * visibility panel.
+ *
+ * Dependency graph: imports state.ts and domHelpers.ts (rendering.ts is an
+ * allowed dependency per specs/FRS.md but is unused here). See state.ts
+ * header for the full graph.
  */
 import type { StateManager } from './state';
 import { expandAncestors, filterList } from './domHelpers';

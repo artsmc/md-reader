@@ -9,6 +9,8 @@
  * markdown into a detached HTMLElement for either view mode. Mermaid code
  * fences are wrapped and their source stashed on data-mermaid-source before
  * mermaid.run() replaces the wrapper's contents with a rendered SVG.
+ *
+ * Dependency graph: imports state.ts and domHelpers.ts only (see state.ts header for the full graph).
  */
 import { marked } from 'marked';
 import mermaid from 'mermaid';
