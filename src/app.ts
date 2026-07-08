@@ -724,17 +724,29 @@ function openLightbox(svgEl: SVGElement): void {
   clone.removeAttribute('height');
   clone.style.width = '100%';
   clone.style.height = '100%';
+  clone.style.maxWidth = 'none';
+  clone.style.maxHeight = 'none';
   lightboxCanvasEl.appendChild(clone);
   lightboxEl.classList.add('open');
 
   panZoomInstance?.destroy();
-  panZoomInstance = svgPanZoom(clone, {
-    zoomEnabled: true,
-    controlIconsEnabled: false,
-    fit: true,
-    center: true,
-    minZoom: 0.2,
-    maxZoom: 20,
+  panZoomInstance = null;
+  // svg-pan-zoom's fit/center options measure the container's live layout
+  // box synchronously at construction time. The 'open' class toggle above
+  // does not guarantee the browser has finished layout by the very next
+  // line of JS, so defer construction to the next animation frame - after
+  // the now-visible lightbox has been laid out and painted - to avoid an
+  // off-center/wrongly-scaled initial fit that compounds into clipping on
+  // subsequent zoom/pan.
+  requestAnimationFrame(() => {
+    panZoomInstance = svgPanZoom(clone, {
+      zoomEnabled: true,
+      controlIconsEnabled: false,
+      fit: true,
+      center: true,
+      minZoom: 0.2,
+      maxZoom: 20,
+    });
   });
 }
 
