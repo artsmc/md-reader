@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
+const { logEvent, getAskHistory, deleteAskHistory } = require('./activityDb');
 
 let ROOT_DIR = path.resolve(process.env.MD_READER_ROOT || '/home/artsmc/applications');
 const PORT = parseInt(process.env.MD_READER_PORT || '4400', 10);
@@ -99,7 +100,9 @@ app.post('/api/root', (req, res) => {
   if (!stat.isDirectory()) {
     return res.status(400).json({ error: 'not_a_directory' });
   }
+  const previousRoot = ROOT_DIR;
   ROOT_DIR = resolved;
+  logEvent('root_switch', resolved, { from: previousRoot, to: resolved });
   res.json({ root: ROOT_DIR });
 });
 
@@ -128,6 +131,7 @@ app.get('/api/file', (req, res) => {
 
   fs.readFile(abs, 'utf8', (err, content) => {
     if (err) return res.status(404).json({ error: 'not found' });
+    logEvent('file_view', ROOT_DIR, { path: rel });
     res.json({ path: rel, content });
   });
 });
@@ -259,6 +263,11 @@ app.get('/api/search', (req, res) => {
   }
 
   res.json({ query: q, results, truncated: matchCount > results.length });
+  logEvent('search', ROOT_DIR, {
+    query: q,
+    resultCount: results.length,
+    truncated: matchCount > results.length,
+  });
 });
 
 app.get('/api/search-multi', (req, res) => {
@@ -309,6 +318,11 @@ app.get('/api/search-multi', (req, res) => {
   }
 
   res.json({ query: q, results, truncated: matchCount > results.length });
+  logEvent('search', validRoots[0] || ROOT_DIR, {
+    query: q,
+    roots: validRoots,
+    resultCount: results.length,
+  });
 });
 
 app.get('/assets/*', (req, res) => {
@@ -342,18 +356,41 @@ app.post('/api/ask', async (req, res) => {
   const { question, root, model } = req.body || {};
   if (typeof question !== 'string' || !question.trim())
     return res.status(400).json({ error: 'invalid_request' });
+  const effectiveRoot  = root  || ROOT_DIR;
+  const effectiveModel = model || 'cheap';
   try {
     const r = await fetch('http://127.0.0.1:4401/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, root: root || ROOT_DIR, model: model || 'cheap' }),
+      body: JSON.stringify({ question, root: effectiveRoot, model: effectiveModel }),
       signal: AbortSignal.timeout(30_000),
     });
-    return res.status(r.ok ? 200 : 502).json(await r.json());
+    const body = await r.json();
+    if (r.ok) {
+      logEvent('ask', effectiveRoot, {
+        question,
+        model:   effectiveModel,
+        answer:  body.answer,
+        sources: body.sources,
+      });
+    }
+    return res.status(r.ok ? 200 : 502).json(body);
   } catch (err) {
     const down = err.code === 'ECONNREFUSED' || err.name === 'TypeError';
     return res.status(503).json({ error: down ? 'service_unavailable' : 'proxy_error' });
   }
+});
+
+app.post('/api/activity', (req, res) => {
+  const { type, root, data } = req.body || {};
+  if (type !== 'quick_open')
+    return res.status(400).json({ error: 'invalid_type' });
+  if (typeof root !== 'string' || !root)
+    return res.status(400).json({ error: 'root_required' });
+  if (typeof data?.path !== 'string' || data.path.length >= 2000)
+    return res.status(400).json({ error: 'invalid_data' });
+  logEvent('quick_open', root, { path: data.path });
+  res.status(204).end();
 });
 
 // Vite runs as Express middleware (middlewareMode) rather than its own HTTP
