@@ -4,9 +4,14 @@ declare module 'turndown' {
     codeBlockStyle?: 'fenced' | 'indented';
     bulletListMarker?: '-' | '*' | '+';
   }
+  /** A custom conversion rule as accepted by `TurndownService.addRule` (subset used by this app). */
+  export interface TurndownRule {
+    filter: string | string[] | ((node: HTMLElement, options: TurndownServiceOptions) => boolean);
+    replacement: (content: string, node: HTMLElement, options: TurndownServiceOptions) => string;
+  }
   export class TurndownService {
     constructor(options?: TurndownServiceOptions);
-    addRule(name: string, rule: any): void;
+    addRule(name: string, rule: TurndownRule): void;
     turndown(html: string): string;
   }
 }
