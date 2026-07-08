@@ -9,11 +9,11 @@
  * svg-pan-zoom have no @types package, so their shapes are hand-declared
  * (subset actually used by this app).
  */
-import type { marked as MarkedType } from 'marked';
+import type { marked as MarkedType, Marked as MarkedClass } from 'marked';
 import type MermaidType from 'mermaid';
 
 declare global {
-  const marked: MarkedType;
+  const marked: MarkedType & { Marked: typeof MarkedClass };
   const mermaid: MermaidType;
 
   interface TurndownServiceOptions {
