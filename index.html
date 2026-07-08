@@ -15,7 +15,9 @@
   <div id="sidebar">
     <div class="sidebar-top">
       <div class="sidebar-header">
-        <h1>applications/</h1>
+        <button id="root-switcher-btn" class="root-switcher-btn" title="Change root directory">
+          <span id="root-label">applications/</span>
+        </button>
         <div class="header-actions">
           <button id="filter-folders" class="icon-btn" title="Show/hide folders">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 4 20 4 14 12 14 19 10 21 10 12 4 4"></polygon></svg>
@@ -46,6 +48,18 @@
     </div>
     <div id="placeholder">Select a markdown file from the sidebar.</div>
     <div id="content" style="display:none"></div>
+  </div>
+</div>
+
+<div id="root-modal" class="hidden">
+  <div id="root-modal-inner">
+    <label for="root-input">Root directory</label>
+    <input id="root-input" type="text" spellcheck="false" autocomplete="off">
+    <p id="root-error" class="root-error hidden"></p>
+    <div class="root-modal-actions">
+      <button id="root-cancel">Cancel</button>
+      <button id="root-confirm">Switch</button>
+    </div>
   </div>
 </div>
 
