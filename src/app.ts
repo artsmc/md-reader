@@ -18,11 +18,13 @@ import { DirPickerManager } from './dirPicker';
 import { PaletteManager } from './paletteManager';
 import { OutlineManager } from './outlineManager';
 import { expandAncestors } from './domHelpers';
+import * as htmlViewer from './htmlViewer';
 
 interface TreeNode {
   type: 'dir' | 'file';
   name: string;
   path: string;
+  fileType?: 'md' | 'html';
   children?: TreeNode[];
 }
 
@@ -285,7 +287,8 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
 
       const label = document.createElement('div');
       label.className = 'tree-label';
-      label.textContent = '\u{1F4C4} ' + node.name;
+      const icon = node.fileType === 'html' ? '\u{1F310}' : '\u{1F4C4}';
+      label.textContent = icon + ' ' + node.name;
       label.dataset.path = node.path;
       label.addEventListener('click', () => void openFile(node.path));
 
@@ -534,11 +537,41 @@ function wireMermaidLightbox(root: HTMLElement): void {
   });
 }
 
+/**
+ * Renders `path` (an `.html`/`.htm` tab) as a sandboxed iframe with a
+ * trust-toggle banner, per htmlViewer.ts. Called fresh on every
+ * open/tab-switch - the enabled-scripts state is never cached here, so
+ * switching away and back always defaults back to sandboxed, as designed.
+ */
+function renderHtmlFile(path: string): void {
+  contentEl.replaceChildren();
+  outlineManager.clear();
+
+  let iframe = htmlViewer.render(path, contentEl);
+  const banner = htmlViewer.buildTrustBanner(() => {
+    iframe = htmlViewer.enableScripts(iframe);
+    htmlViewer.hideTrustBanner(banner);
+  });
+  // Defensive: the banner's button lives inside contentEl, which has its
+  // own click listener (for [data-doc-link] navigation) that could in
+  // principle sit alongside other delegated parent-element handlers (see
+  // memory-bank/activeContext.md's history of Escape/event-handling bugs) -
+  // stop the click from bubbling past the banner so no ancestor listener
+  // ever mistakes this for a tab-switch/close/navigation click.
+  banner.addEventListener('click', (e) => e.stopPropagation());
+  contentEl.insertBefore(banner, iframe);
+}
+
 async function renderActiveFile(): Promise<void> {
   const { currentPath, currentRaw, viewMode } = state.getState();
   placeholderEl.style.display = 'none';
   contentEl.style.display = 'block';
   copyPopover.hide();
+
+  if (currentPath && /\.html?$/i.test(currentPath)) {
+    renderHtmlFile(currentPath);
+    return;
+  }
 
   if (currentRaw === null) {
     contentEl.replaceChildren();
