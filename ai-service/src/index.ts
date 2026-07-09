@@ -42,6 +42,7 @@ const suggestRequestSchema = z.object({
   snippet: z.string().min(1),
   context: z.string(),
   model: z.enum(['cheap', 'smart']),
+  instruction: z.string().min(1),
 });
 
 /**
@@ -138,11 +139,13 @@ async function handleSuggestEdit(req: http.IncomingMessage, res: http.ServerResp
     sendJson(res, 400, { error: 'invalid_request' });
     return;
   }
-  const { snippet, context, model } = parsed.data;
+  const { snippet, context, model, instruction } = parsed.data;
 
-  const prompt = context
-    ? `Document context:\n${context}\n\nSnippet to rewrite:\n${snippet}`
-    : `Snippet to rewrite:\n${snippet}`;
+  const promptParts: string[] = [];
+  if (context) promptParts.push(`Document context:\n${context}`);
+  promptParts.push(`Snippet:\n${snippet}`);
+  promptParts.push(`Instruction: ${instruction}`);
+  const prompt = promptParts.join('\n\n');
 
   try {
     const agent = createSuggestAgent(model);
