@@ -21,6 +21,7 @@ import { BacklinksManager } from './backlinksManager';
 import { ChatManager } from './chatManager';
 import { AdhocManager } from './adhocManager';
 import { EditManager } from './editManager';
+import { SuggestEditManager } from './suggestEdit';
 import { expandAncestors, animateHeightToggle } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
@@ -242,14 +243,31 @@ backlinksPanelEl.appendChild(backlinksContentEl);
 sidebarEl.appendChild(backlinksPanelEl);
 const backlinksManager = new BacklinksManager(backlinksContentEl, (path) => void navigateToFile(path));
 
-const copyPopover = new CopyPopoverManager(state, {
-  popoverEl: requireEl('copy-popover'),
-  buttonEl: copyPopoverBtn,
-  labelEl: copyPopoverLabelEl,
-  contentEl,
-  toolbarEl,
-  scrollEl: mainEl,
+// Phase 19: AI suggest-edit. Constructed before CopyPopoverManager since the
+// latter's onSuggestEdit callback closes over this instance.
+const suggestEditManager = new SuggestEditManager({
+  enterEditMode: () => editManager.enterEditMode(),
+  markDirty: () => {
+    const p = state.getState().currentPath;
+    if (p) editManager.markDirtyForPath(p);
+  },
+  getCurrentPath: () => state.getState().currentPath,
+  getFileContent: (p) => fileManager.getContent(p) ?? undefined,
 });
+
+const copyPopover = new CopyPopoverManager(
+  state,
+  {
+    popoverEl: requireEl('copy-popover'),
+    buttonEl: copyPopoverBtn,
+    labelEl: copyPopoverLabelEl,
+    contentEl,
+    toolbarEl,
+    scrollEl: mainEl,
+    suggestBtnEl: requireEl('suggest-btn'),
+  },
+  (snippet, range, path) => void suggestEditManager.trigger(snippet, range, path),
+);
 
 // Seed FileManager's in-memory scroll map from whatever was persisted last
 // session, so getScrollPosition() has something to return before any tab
@@ -1361,6 +1379,13 @@ document.addEventListener('keydown', (e) => {
     // every other case is unchanged from before this feature.
     if (presentationActive) {
       exitPresentation();
+    } else if (suggestEditManager.isOpen()) {
+      // Phase 19: a transient, explicitly-triggered overlay - same rank as
+      // palette below (both close before anything else), checked first here
+      // only because it's the newer addition; the two never coexist in
+      // practice since the suggest button lives inside the copy-popover,
+      // not the palette.
+      suggestEditManager.closePanel();
     } else if (palette.isOpen()) {
       palette.close();
     } else if (!hamburgerDropdown.classList.contains('hidden')) {
