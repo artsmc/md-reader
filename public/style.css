@@ -2108,6 +2108,9 @@ button:disabled {
   font-size: 12px;
   border-radius: 4px;
   cursor: pointer;
+  /* Phase 20: keep the longer "✦ AI edits ▾" label on one line inside the
+     compact #copy-popover flex row (mirrors #copy-popover-btn's nowrap). */
+  white-space: nowrap;
 }
 
 .suggest-btn:hover {
@@ -2270,4 +2273,132 @@ button:disabled {
   .suggest-panel .suggest-loading::before {
     animation: none;
   }
+}
+
+/* ── Phase 20: AI Action Menu ───────────────────────────────────── */
+/*
+ * A small fixed-position action menu (SuggestMenuManager, src/suggestMenu.ts)
+ * anchored to the current selection. It offers preset edit instructions
+ * (Rewrite, Shorter, tone changes, …) plus a free-text custom-instruction row,
+ * then hands the chosen instruction to the Phase 19 SuggestEditManager.
+ * Class-name contract fixed by specs/phase-20/TR.md §8. Uses only :root custom
+ * properties plus values already established in this file: the accent tint
+ * rgba(90,169,230,0.12) from .suggest-btn/#present-btn hover, the dropdown
+ * shadow depth from #root-dir-dropdown, the section-label treatment from
+ * .dir-suggestion-group, and the input treatment from #chat-input.
+ */
+
+/* Floating menu — z-index above .suggest-panel (1200) since a trigger may open
+   the result panel afterward; shadow depth mirrors #root-dir-dropdown. Vertical
+   padding only (items go edge-to-edge); max-height guards very short viewports. */
+.suggest-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  min-width: 220px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  z-index: 1300;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  padding: 4px 0;
+}
+
+/* Per-element hidden rule — close() adds the 'hidden' class over the menu's own
+   layout (same pattern as .suggest-panel.hidden / #chat-panel.hidden). */
+.suggest-menu.hidden {
+  display: none;
+}
+
+/* Preset action row — full-width, left-aligned, edge-to-edge; accent-tinted
+   hover mirrors .suggest-btn:hover. */
+.suggest-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.suggest-menu-item:hover {
+  background: rgba(90, 169, 230, 0.12);
+  color: var(--accent);
+}
+
+/* Section label — mirrors .dir-suggestion-group exactly (10px, --text-dim,
+   uppercase, 0.06em, 600); non-interactive. */
+.suggest-menu-section {
+  font-size: 10px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  padding: 6px 12px 2px;
+  pointer-events: none;
+}
+
+/* Group separator — thin --border rule. */
+.suggest-menu-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+/* Custom-instruction row — input grows, send button stays fixed. */
+.suggest-menu-custom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+/* Text field — mirrors #chat-input's dark input treatment. */
+.suggest-menu-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.suggest-menu-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.suggest-menu-input::placeholder {
+  color: var(--text-dim);
+}
+
+/* Send button — small square; accent border+text on hover (mirrors
+   .html-trust-banner-btn / .icon-btn accent-hover language). */
+.suggest-menu-send {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.suggest-menu-send:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
