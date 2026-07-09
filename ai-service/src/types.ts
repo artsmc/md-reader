@@ -29,6 +29,7 @@ export interface SuggestRequest {
   snippet: string;
   context: string;  // Raw markdown of the full document; may be empty string
   model: ModelTier;
+  instruction: string;  // the specific edit instruction, e.g. "Make this shorter."
 }
 
 /** POST /suggest-edit success response (HTTP 200). */
