@@ -465,7 +465,7 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
 
       const label = document.createElement('div');
       label.className = 'tree-label';
-      label.textContent = '\u{1F4C1} ' + node.name;
+      label.textContent = node.name;
 
       const isExpanded = expandedPaths.has(node.path);
       const childrenWrap = document.createElement('div');
