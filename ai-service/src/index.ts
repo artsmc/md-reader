@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { buildTree, renderTreeAsText } from './tree.js';
 import type { FileEntry } from './tree.js';
 import { createDocsAgent, setCurrentRoot } from './agent.js';
-import type { AskErrorResponse, AskResponse } from './types.js';
+import { createSuggestAgent } from './agentSuggest.js';
+import type { AskErrorResponse, AskResponse, SuggestResponse } from './types.js';
 
 // --- Process-level error handlers (FRD §4 Q4 / TR.md §11) ---
 // A crash with zero logged output made tonight's failure undiagnosable; these
@@ -37,6 +38,12 @@ const askRequestSchema = z.object({
   model: z.enum(['cheap', 'smart']),
 });
 
+const suggestRequestSchema = z.object({
+  snippet: z.string().min(1),
+  context: z.string(),
+  model: z.enum(['cheap', 'smart']),
+});
+
 /**
  * Heading-tree cache, replaced synchronously on root switch (TR.md §6).
  * `buildTree` is a pure FS walk + regex parse with no external calls, so the
@@ -52,7 +59,7 @@ function ensureTree(root: string): void {
   cachedRoot = root;
 }
 
-function sendJson(res: http.ServerResponse, status: number, body: AskResponse | AskErrorResponse): void {
+function sendJson(res: http.ServerResponse, status: number, body: AskResponse | AskErrorResponse | SuggestResponse): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(payload);
@@ -116,11 +123,51 @@ async function handleAsk(req: http.IncomingMessage, res: http.ServerResponse): P
   }
 }
 
+async function handleSuggestEdit(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  let parsedBody: unknown;
+  try {
+    const raw = await readBody(req);
+    parsedBody = raw ? JSON.parse(raw) : {};
+  } catch {
+    sendJson(res, 400, { error: 'invalid_request' });
+    return;
+  }
+
+  const parsed = suggestRequestSchema.safeParse(parsedBody);
+  if (!parsed.success) {
+    sendJson(res, 400, { error: 'invalid_request' });
+    return;
+  }
+  const { snippet, context, model } = parsed.data;
+
+  const prompt = context
+    ? `Document context:\n${context}\n\nSnippet to rewrite:\n${snippet}`
+    : `Snippet to rewrite:\n${snippet}`;
+
+  try {
+    const agent = createSuggestAgent(model);
+    const result = await agent.generate(prompt);
+    sendJson(res, 200, { suggestion: result.text });
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('[ai-service] suggest agent.generate failed:', err);
+    sendJson(res, 502, { error: 'llm_unavailable' });
+  }
+}
+
 const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url === '/ask') {
     handleAsk(req, res).catch((err) => {
       // eslint-disable-next-line no-console
       console.error('[ai-service] unexpected handleAsk error:', err);
+      if (!res.headersSent) sendJson(res, 500, { error: 'internal_error' });
+    });
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/suggest-edit') {
+    handleSuggestEdit(req, res).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error('[ai-service] unexpected handleSuggestEdit error:', err);
       if (!res.headersSent) sendJson(res, 500, { error: 'internal_error' });
     });
     return;
