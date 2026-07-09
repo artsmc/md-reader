@@ -20,6 +20,7 @@ import { OutlineManager } from './outlineManager';
 import { BacklinksManager } from './backlinksManager';
 import { ChatManager } from './chatManager';
 import { AdhocManager } from './adhocManager';
+import { EditManager } from './editManager';
 import { expandAncestors, animateHeightToggle } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
@@ -171,6 +172,29 @@ document.addEventListener('click', () => {
 const renderingEngine = new RenderingEngine(state);
 const viewModeManager = new ViewModeManager(state, renderingEngine);
 
+// Phase 18: in-place editing. `reloadFileFromDisk` is injected as EditManager's
+// "Reload" conflict-resolution callback - a fresh, cache-bypassing GET /api/file
+// followed by a full re-render, since FileManager.openFile()/fetchAndCache()
+// would just return the (now-stale) cached content instead of hitting the network.
+const editManager = new EditManager(state, fileManager, reloadFileFromDisk);
+editManager.setViewModeToggle(viewModeManager);
+
+async function reloadFileFromDisk(path: string): Promise<void> {
+  try {
+    const res = await fetch('/api/file?path=' + encodeURIComponent(path));
+    if (!res.ok) return;
+    const data = (await res.json()) as { content: string; mtimeMs: number };
+    fileManager.updateContent(path, data.content);
+    fileManager.setMtime(path, data.mtimeMs);
+    if (state.getState().currentPath === path) {
+      state.setState({ currentRaw: data.content });
+      await renderActiveFile();
+    }
+  } catch {
+    // Best-effort: on failure the user just stays on the (stale) prior content.
+  }
+}
+
 // Outline panel: a second tree-like nav element, sibling of the file tree
 // (Phase 6). Built up here rather than in index.html since OutlineManager
 // only needs a container element to own, not any particular markup. The
@@ -305,7 +329,14 @@ function resetStateForRootChange(newRoot: string): void {
     expandedPaths: new Set<string>(),
     hiddenFolders: new Set<string>(),
     scrollPositions: {},
+    // Phase 18: performRootSwitch() already guards+discards any dirty edit
+    // before this runs, so this should already be empty - explicit reset
+    // here anyway, since every OTHER "reset everything" field above is, and
+    // this is exactly the kind of state that must never survive a root
+    // switch (unlike ad-hoc tabs, which deliberately do).
+    dirtyPaths: new Set<string>(),
   });
+  editManager.syncEditButtonState(survivingCurrentPath);
   searchEl.value = '';
   document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
   outlineManager.clear();
@@ -345,6 +376,14 @@ type RootSwitchResult = { ok: true; root: string } | { ok: false; error: string 
  * navigation - both need the exact same sequence, just different error UI.
  */
 async function performRootSwitch(newRoot: string): Promise<RootSwitchResult> {
+  // Phase 18: a root switch implicitly navigates away from every open tab -
+  // guard it exactly like openFile()'s single-file navigation guard.
+  const currentPath = state.getState().currentPath;
+  if (currentPath && editManager.isDirty(currentPath)) {
+    if (!confirm('Discard unsaved changes?')) return { ok: false, error: 'cancelled' };
+    await editManager.exitEditMode({ discard: true });
+  }
+
   try {
     const res = await fetch('/api/root', {
       method: 'POST',
@@ -371,7 +410,9 @@ async function handleRootConfirm(): Promise<void> {
   const result = await performRootSwitch(newRoot);
   if (result.ok) {
     hideRootModal();
-  } else {
+  } else if (result.error !== 'cancelled') {
+    // 'cancelled' means the user declined the unsaved-changes prompt - a
+    // deliberate choice, not a failure, so no error banner for it.
     const message =
       result.error === 'network'
         ? 'Could not reach server.'
@@ -596,7 +637,7 @@ requireEl('refresh-tree').addEventListener('click', () => void refreshTree());
 
 function renderTabs(): void {
   tabbarEl.replaceChildren();
-  const { openTabs, currentPath } = state.getState();
+  const { openTabs, currentPath, dirtyPaths } = state.getState();
   if (openTabs.length === 0) {
     tabbarEl.classList.add('hidden');
     return;
@@ -605,7 +646,10 @@ function renderTabs(): void {
 
   for (const path of openTabs) {
     const tab = document.createElement('div');
-    tab.className = 'tab' + (path === currentPath ? ' active' : '');
+    // dirtyPaths is checked here (not just toggled ad-hoc by editManager's
+    // markDirty/clearDirty) so the indicator survives a renderTabs() rebuild
+    // that happens to fire mid-edit.
+    tab.className = 'tab' + (path === currentPath ? ' active' : '') + (dirtyPaths.has(path) ? ' is-dirty' : '');
     tab.title = path;
 
     const label = document.createElement('span');
@@ -618,6 +662,8 @@ function renderTabs(): void {
     closeBtn.title = 'Close tab';
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (dirtyPaths.has(path) && !confirm('Discard unsaved changes?')) return;
+      if (editManager.isEditMode() && state.getState().currentPath === path) void editManager.exitEditMode({ discard: true });
       closeTab(path);
     });
 
@@ -660,6 +706,7 @@ function closeTab(path: string): void {
       setActiveLabel(currentPath);
       void renderActiveFile();
     }
+    editManager.syncEditButtonState(currentPath);
   }
 
   renderTabs();
@@ -780,6 +827,7 @@ async function renderActiveFile(): Promise<void> {
   contentEl.style.display = 'block';
   copyPopover.hide();
   updatePresentButtonVisibility();
+  editManager.syncEditButtonState(currentPath);
 
   if (currentPath && FileManager.isAdhocPath(currentPath)) {
     // currentRaw can be stale-null here: the generic fileManager.openFile()
@@ -860,6 +908,16 @@ async function renderActiveFile(): Promise<void> {
 }
 
 async function openFile(path: string): Promise<void> {
+  // Phase 18: guard against navigating away from unsaved edits. Checked here
+  // (rather than wrapping every caller - tree clicks, tab clicks, palette,
+  // in-doc links, all ultimately call openFile()) since this is the one
+  // function every navigation path already funnels through.
+  const previousPath = state.getState().currentPath;
+  if (previousPath && previousPath !== path && editManager.isDirty(previousPath)) {
+    if (!confirm('Discard unsaved changes?')) return;
+    await editManager.exitEditMode({ discard: true });
+  }
+
   const previousScrollTop = mainEl.scrollTop;
   await fileManager.openFile(path, previousScrollTop);
 
@@ -888,6 +946,12 @@ async function openAdhocTab(
   content: string,
   _fileType: 'md' | 'html',
 ): Promise<void> {
+  const previousPath = state.getState().currentPath;
+  if (previousPath && editManager.isDirty(previousPath)) {
+    if (!confirm('Discard unsaved changes?')) return;
+    await editManager.exitEditMode({ discard: true });
+  }
+
   const path = `adhoc:${id}/${filename}`;
   fileManager.openAdhocFile(path, content, mainEl.scrollTop);
   const { currentPath } = state.getState();
@@ -910,6 +974,9 @@ async function navigateToFile(path: string, root?: string): Promise<void> {
   if (root && root !== state.getState().rootDir) {
     const result = await performRootSwitch(root);
     if (!result.ok) {
+      // 'cancelled' means the user declined the unsaved-changes prompt - a
+      // deliberate choice, not a failure, so no error message for it.
+      if (result.error === 'cancelled') return;
       placeholderEl.style.display = 'none';
       contentEl.style.display = 'block';
       contentEl.replaceChildren();
@@ -1422,6 +1489,7 @@ async function init(): Promise<void> {
   dirPicker.init();
   palette.init();
   chat.init();
+  editManager.init();
 
   // Task 9: Restore persisted root directory before loading the tree.
   // If the saved rootDir is non-empty, attempt to re-apply it on the server.
