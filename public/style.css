@@ -2082,3 +2082,192 @@ button:disabled {
     transition: none;
   }
 }
+
+/* ── Phase 19: AI Suggest Edit ──────────────────────────────────── */
+/*
+ * "Suggest edit" button lives inside #copy-popover next to Copy Markdown,
+ * and a fixed-position preview panel (SuggestEditManager, src/suggestEdit.ts)
+ * overlays the UI to show the AI rewrite. Class-name contract is fixed by
+ * specs/phase-19/TR.md §3.6: .suggest-btn / .suggest-panel / .suggest-result /
+ * .suggest-actions / .suggest-loading / .is-loading. Uses only :root custom
+ * properties plus values already established elsewhere in this file
+ * (#0c1a24 on-accent text; rgba(90,169,230,0.12) accent tint from #present-btn;
+ * rgba(255,255,255,0.08/0.12) hover surfaces).
+ */
+
+/* Popover button — mirrors .view-toggle button (font/padding/radius) with an
+   accent hover. Sets an explicit display, so it needs its own [hidden] rule:
+   copyPopover.ts toggles the native `hidden` attribute per view mode, and this
+   codebase has no generic .hidden utility (see #btn-save[hidden], etc.). */
+.suggest-btn {
+  display: inline-block;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  padding: 4px 14px;
+  font-size: 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.suggest-btn:hover {
+  background: rgba(90, 169, 230, 0.12);
+  color: var(--accent);
+}
+
+.suggest-btn[hidden] {
+  display: none;
+}
+
+/* Preview panel — fixed, centered like #root-modal's dialog (not cursor-
+   following, per FRD US-02). z-index above #copy-popover (1100) since the
+   popover may still be positioned nearby when the panel opens. Shadow depth
+   matches #root-modal-inner. */
+.suggest-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1200;
+  width: min(560px, 90vw);
+  max-width: calc(100vw - 40px);
+  max-height: 80vh;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Per-element hidden rule — closePanel() adds the 'hidden' class and this rule
+   sets display:none over the panel's own display:flex (same pattern as
+   #chat-panel.hidden / #conflict-modal.hidden). */
+.suggest-panel.hidden {
+  display: none;
+}
+
+/* Close (×) affordance — mirrors .chat-close; self-aligns to the top-right of
+   the flex column regardless of surrounding markup. */
+.suggest-panel .suggest-close {
+  align-self: flex-end;
+  background: transparent;
+  border: none;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.suggest-panel .suggest-close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Suggestion body — wraps long lines (white-space: pre-wrap) so no horizontal
+   scroll; subtly distinct surface (var(--bg)) against the panel's --bg-panel. */
+.suggest-panel .suggest-result {
+  margin: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-family: Consolas, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+
+/* Action row — mirrors .root-modal-actions. */
+.suggest-panel .suggest-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Default action button = secondary/ghost (mirrors #root-cancel). Reject/
+   Dismiss falls through to this base treatment. */
+.suggest-panel .suggest-actions button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease-out, filter 0.15s ease-out;
+}
+
+.suggest-panel .suggest-actions button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.suggest-panel .suggest-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Accept = primary accent fill (mirrors #root-confirm). Scoped under
+   .suggest-actions so it outranks the base button rule above on hover. */
+.suggest-panel .suggest-actions .suggest-accept {
+  background: var(--accent);
+  border: 1px solid transparent;
+  color: #0c1a24;
+  font-weight: 600;
+}
+
+.suggest-panel .suggest-actions .suggest-accept:hover {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+
+/* Loading indicator — "Generating…" text with a spinner (reuses @keyframes
+   spin). Hidden unless .is-loading is on the panel; result + actions hide
+   while loading. */
+.suggest-panel .suggest-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-style: italic;
+  padding: 8px 0;
+}
+
+.suggest-panel .suggest-loading::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+.suggest-panel:not(.is-loading) .suggest-loading {
+  display: none;
+}
+
+.suggest-panel.is-loading .suggest-result,
+.suggest-panel.is-loading .suggest-actions {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggest-panel .suggest-actions button {
+    transition: none;
+  }
+  .suggest-panel .suggest-loading::before {
+    animation: none;
+  }
+}
