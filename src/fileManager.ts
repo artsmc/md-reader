@@ -21,6 +21,8 @@ export interface FileHandle {
 export class FileManager {
   private readonly tabContentCache = new Map<string, string | null>();
   private readonly tabScrollPositions = new Map<string, number>();
+  /** Per-tab file mtimes (ms) from GET /api/file, for conflict detection (Phase 18). */
+  private readonly tabMtimes = new Map<string, number>();
 
   constructor(private readonly stateManager: StateManager) {}
 
@@ -97,6 +99,7 @@ export class FileManager {
     const nextTabs = openTabs.filter((tab) => tab !== path);
     this.tabContentCache.delete(path);
     this.tabScrollPositions.delete(path);
+    this.tabMtimes.delete(path);
 
     if (currentPath !== path) {
       this.stateManager.setState({ openTabs: nextTabs });
@@ -136,6 +139,16 @@ export class FileManager {
     return Object.fromEntries(this.tabScrollPositions);
   }
 
+  /** Returns the last-known file mtime (ms) for `path`, or undefined if never fetched (Phase 18 conflict detection). */
+  getMtime(path: string): number | undefined {
+    return this.tabMtimes.get(path);
+  }
+
+  /** Records `ms` as the current file mtime for `path` (e.g. after a successful PUT /api/file). */
+  setMtime(path: string, ms: number): void {
+    this.tabMtimes.set(path, ms);
+  }
+
   /**
    * Clears all cached file content and scroll positions, except for ad-hoc
    * entries (see `isAdhocPath`), which must survive root switches since
@@ -149,6 +162,9 @@ export class FileManager {
     }
     for (const key of this.tabScrollPositions.keys()) {
       if (!FileManager.isAdhocPath(key)) this.tabScrollPositions.delete(key);
+    }
+    for (const key of this.tabMtimes.keys()) {
+      if (!FileManager.isAdhocPath(key)) this.tabMtimes.delete(key);
     }
   }
 
@@ -166,7 +182,14 @@ export class FileManager {
     let content: string | null;
     try {
       const res = await fetch('/api/file?path=' + encodeURIComponent(path));
-      content = res.ok ? ((await res.json()) as { content: string }).content : null;
+      if (res.ok) {
+        const data = (await res.json()) as { content: string; mtimeMs: number };
+        content = data.content;
+        // Defensive: mtimeMs only present once the A1 backend change lands (TR.md §1.1).
+        if (typeof data.mtimeMs === 'number') this.tabMtimes.set(path, data.mtimeMs);
+      } else {
+        content = null;
+      }
     } catch {
       content = null;
     }

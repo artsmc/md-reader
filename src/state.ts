@@ -36,6 +36,10 @@ export interface AppState {
   scrollPositions: Record<string, number>;
   /** Active root directory. Empty string means "use server default". */
   rootDir: string;
+  /** True while an edit session is active (Phase 18). Transient - NOT persisted. */
+  isEditing: boolean;
+  /** Paths with unsaved edits (Phase 18). Transient - NOT persisted (never serialized to localStorage). */
+  dirtyPaths: Set<string>;
 }
 
 /** Shape written to / read from localStorage (Sets become arrays). */
@@ -64,6 +68,8 @@ function createDefaultState(): AppState {
     search: '',
     scrollPositions: {},
     rootDir: '',
+    isEditing: false,
+    dirtyPaths: new Set<string>(),
   };
 }
 
@@ -100,6 +106,8 @@ export class StateManager {
       search: persisted.search ?? '',
       scrollPositions: { ...persisted.scrollPositions },
       rootDir: persisted.rootDir ?? '',
+      isEditing: false,
+      dirtyPaths: new Set<string>(),
     };
 
     return this.state;
