@@ -132,25 +132,47 @@
   instead of firing a request immediately; picking any item calls the same
   `trigger()` with a new `instruction` parameter that flows through
   `server.js` → `ai-service`'s prompt construction. "Continue writing" was
-  explicitly descoped (named Phase 21 follow-up — it needs an insert-after
-  rather than replace-in-place DOM path, real added scope vs. the other 7
-  actions which all reuse the existing Replace pipeline identically). Zero
-  new npm dependencies.
+  explicitly descoped (originally named a "Phase 21" follow-up, but
+  `specs/phase-21/` was independently claimed by the UI modernization work
+  below — renumbered Phase 22+; needs an insert-after rather than
+  replace-in-place DOM path, real added scope vs. the other 7 actions which
+  all reuse the existing Replace pipeline identically). Zero new npm
+  dependencies.
+- UI modernization (Phase 21): the app now reads like a dedicated reading
+  tool rather than a generic dark dev-panel. Rendered markdown gets a real
+  reading surface (16px/1.75 line-height body, 72ch measure, a deliberate
+  h1–h6 type scale, `ui-monospace`-first code, tabular numerals in tables)
+  while sidebar/toolbar chrome stays compact. The old 6-variable `:root`
+  became a full design-token system (stepped surfaces, accent tints,
+  shadow/radius/spacing scales, semantic success/warn/danger colors), which
+  made a **light theme** (via `prefers-color-scheme`) essentially free —
+  ~82 hard-coded color literals swept into tokens. Chrome polish: pill
+  tabs, backdrop-blur toolbar/tabbar, chevron tree icons, panel-enter
+  transitions via `@starting-style` (no JS changes), a global
+  `:focus-visible` ring, and one global `prefers-reduced-motion` kill
+  switch replacing 4 old scoped blocks. Mermaid diagrams deliberately stay
+  dark in light mode (documented limitation, not a bug). Validated in
+  dark/light/reduced-motion via headless-Chrome screenshots.
 
 ## What's Left to Build
-"Continue writing" (Phase 21, explicitly descoped from Phase 20 — needs an
+"Continue writing" (renumbered Phase 22+ — see note above — needs an
 insert-after-selection DOM path instead of replace-in-place) is a named
 follow-up, not yet started. A further ask-your-docs retrieval latency
 improvement (batching multiple file reads per tool call) may be mid-flight
 from a concurrent session — see `specs/phase-15/` before assuming it's done
-or picking it up.
+or picking it up. Separately, as of this update a concurrent session has
+uncommitted work in progress adding a manual light/dark theme toggle
+(`src/themeManager.ts`, on top of Phase 21's `prefers-color-scheme`-only
+approach) — check `git status`/`git log` before assuming Phase 21's theme
+behavior is still the full story.
 
 ## Current Status
 Core browsing, search, diagrams, AI docs Q&A with history, activity
-logging, ad-hoc file open, the backlinks panel, in-place editing, and the
-AI action menu (suggest-edit with presets + custom instructions) are all
-shipped and interactively verified. See `activeContext.md`'s Current Focus
-for the latest state.
+logging, ad-hoc file open, the backlinks panel, in-place editing, the AI
+action menu (suggest-edit with presets + custom instructions), and the UI
+modernization pass (design tokens + light theme) are all shipped and
+interactively verified. See `activeContext.md`'s Current Focus for the
+latest state.
 
 ## Known Issues
 None open. Every bug found across this repo's history was found and fixed

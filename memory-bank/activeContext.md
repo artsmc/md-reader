@@ -1,19 +1,28 @@
 # Active Context
 
 ## Current Focus
-md-reader is now a fairly complete local markdown/HTML browser: sidebar
-tree with tabs, Visual/Raw view toggle, Mermaid/Graphviz/D2 diagram
-rendering with a shared zoom lightbox, cross-file and cross-root search,
-fuzzy quick-open (Ctrl/Cmd+P), a heading outline/TOC panel, an HTML
-mini-browser + presentation mode (sandboxed by default), runtime root
+md-reader has grown from a read-only markdown browser into a local
+read-**and-edit** docs workstation. Through Phase 21 (all shipped,
+committed, and interactively verified): sidebar tree with tabs, Visual/Raw
+view toggle, Mermaid/Graphviz/D2 diagram rendering with a shared zoom
+lightbox, cross-file and cross-root search, fuzzy quick-open (Ctrl/Cmd+P),
+a heading outline/TOC panel, a backlinks panel ("what links here"), an
+HTML mini-browser + presentation mode (sandboxed by default), runtime root
 switching with a pinned/recent-history autocomplete picker, PWA
 installability, an ask-your-docs AI chat panel (backed by an isolated
 `ai-service/` subprocess) with onboarding and question history, local
-activity logging to SQLite, and ad-hoc drag-and-drop file open (files from
-outside the active root, persisted to their own SQLite store) via a new
-sidebar hamburger menu. See `CLAUDE.md` at the repo root for the current
-module graph, endpoint table, and localStorage key ownership — it's kept
-up to date and is faster to read than this file's full history.
+activity logging to SQLite, ad-hoc drag-and-drop file open via a sidebar
+hamburger menu, **in-place editing** of tree-based `.md` files (WYSIWYG
+contenteditable in Visual view, a real CodeMirror 6 editor in Raw view,
+both saving through a new mtime-conflict-checked `PUT /api/file`), an
+**AI action menu** on the existing selection popover (7 preset
+rewrite/grammar/tone actions plus a free-text custom instruction, sharing
+the same `ai-service/` agent infrastructure as the chat panel), and a
+**UI modernization pass** (design-token system, light theme, reading
+typography for rendered markdown). See `CLAUDE.md` at the repo root for
+the module graph, endpoint table, and localStorage key ownership — check
+its own freshness before trusting it fully, since it has previously
+fallen behind the code for multiple phases at a stretch.
 
 **Quick-open is markdown-only by design** (`GET /api/all-files` reuses
 `collectMdFiles`, same as content search) — do not expect `.ts`/other

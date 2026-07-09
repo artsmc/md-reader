@@ -8,24 +8,48 @@ middleware mode to transform and serve the frontend (`index.html` +
 `public/app.js` into 8 focused TypeScript modules under `src/`, each with a
 single responsibility, wired together by `app.ts` as the composition root.
 
+Current as of Phase 21 (committed). This list is easy to let drift — verify
+against `grep -oE "app\.(get|post|put|delete)\('[^']+'" server.js` and
+`ls src/*.ts` before trusting it fully; both this file and `CLAUDE.md` have
+previously fallen behind the code for multiple phases at a stretch.
+
 ```
 server.js (Express + Vite middleware)
-  ├─ GET/POST /api/root        — read/switch ROOT_DIR at runtime
-  ├─ GET /api/tree             — recursive dir listing (buildTree)
-  ├─ GET /api/file             — read a single .md file (path-traversal guarded)
-  ├─ GET /api/search           — content search across ROOT_DIR
-  ├─ GET /api/nearby-dirs      — sibling-directory lookup for autocomplete
-  └─ GET /assets/*             — serves non-md assets referenced by markdown
+  ├─ GET/POST /api/root            — read/switch ROOT_DIR at runtime
+  ├─ GET /api/tree                 — recursive dir listing (buildTree)
+  ├─ GET /api/all-files            — flat .md list (quick-open palette)
+  ├─ GET /api/backlinks            — files linking TO a given path
+  ├─ GET/PUT /api/file             — read/write a single .md (path-traversal
+  │                                   guarded; PUT is mtime-conflict-checked)
+  ├─ GET /api/nearby-dirs          — sibling-directory lookup for autocomplete
+  ├─ GET /api/search               — content search across ROOT_DIR
+  ├─ GET /api/search-multi         — content search fanned across pinned/recent roots
+  ├─ GET /assets/*                 — serves non-md assets referenced by markdown
+  ├─ GET /raw-html                 — sandboxed HTML file viewer source
+  ├─ POST /api/ask                 — ask-your-docs proxy -> ai-service /ask
+  ├─ POST /api/suggest-edit        — AI action-menu proxy -> ai-service /suggest-edit
+  ├─ GET/DELETE /api/ask-history   — chat Q&A history (SQLite)
+  ├─ POST /api/activity            — activity-log write (SQLite)
+  └─ POST/GET/GET(:id)/DELETE(:id) /api/adhoc — ad-hoc (dropped) file CRUD (SQLite)
 
 src/ (frontend, composed in app.ts)
   ├─ state.ts          — StateManager: AppState + localStorage persistence
-  ├─ fileManager.ts    — tab lifecycle, per-tab content/scroll cache
-  ├─ rendering.ts      — RenderingEngine: marked + mermaid + asset URL rewriting
-  ├─ viewModes.ts       — ViewModeManager: Visual/Raw toggle
-  ├─ searchManager.ts  — sidebar filter + cross-file content search
-  ├─ copyPopover.ts    — CopyPopoverManager: selection -> copy-as-markdown popover
+  ├─ fileManager.ts    — tab lifecycle, per-tab content/scroll/mtime cache
+  ├─ rendering.ts      — RenderingEngine: marked + mermaid/graphviz/d2 + asset URLs
+  ├─ viewModes.ts      — ViewModeManager: Visual/Raw toggle
+  ├─ searchManager.ts  — sidebar filter + cross-file/cross-root content search
+  ├─ copyPopover.ts    — CopyPopoverManager: selection -> copy-as-markdown + AI-menu trigger
   ├─ dirPicker.ts      — DirPickerManager: root-switcher autocomplete dropdown
-  └─ domHelpers.ts     — shared DOM/href utilities
+  ├─ domHelpers.ts     — shared DOM/href utilities + turndownService singleton
+  ├─ paletteManager.ts — quick-open palette (Ctrl/Cmd+P)
+  ├─ outlineManager.ts — heading outline/TOC panel
+  ├─ backlinksManager.ts — "what links here" panel
+  ├─ chatManager.ts / chatHistory.ts / chatMarkdown.ts — ask-your-docs chat panel
+  ├─ adhocManager.ts   — drag-and-drop / file-picker ingestion for ad-hoc tabs
+  ├─ htmlViewer.ts      — sandboxed iframe HTML rendering + trust toggle
+  ├─ editManager.ts / editWysiwyg.ts / editorRaw.ts — in-place editing (WYSIWYG + CodeMirror)
+  ├─ suggestEdit.ts / suggestMenu.ts — AI action menu + result/Accept-Reject panel
+  └─ types.d.ts        — ambient declarations for the `marked`/`mermaid`/`turndown` UMD globals
 ```
 
 ## Key Technical Decisions
@@ -60,6 +84,34 @@ src/ (frontend, composed in app.ts)
   `renderDropdown()`) clears and rebuilds `innerHTML` rather than diffing —
   acceptable at this app's scale (≤30 items), avoids a virtual-DOM
   dependency.
+- **No generic `.hidden` utility class**: every hideable element gets its
+  own `#id.hidden { display: none; }` rule in `public/style.css`. This has
+  bitten two different phases from opposite directions (CSS written for a
+  class the JS never toggles; JS toggling `.hidden` with no matching CSS
+  rule, so the element silently stays visible) — always grep for an
+  existing `#similar-element.hidden` rule to copy before adding a new
+  hideable element, and visually confirm the hidden state, don't just trust
+  the `classList.add('hidden')` call.
+- **Lazy-import heavy per-content-type engines, never at module load**:
+  Graphviz/D2 (Phase 8) and CodeMirror 6 (Phase 18) are all pulled in via
+  `await import(...)` only when their content type is actually encountered
+  (a `.dot`/`.d2` fence, or entering raw edit mode) — confirmed via
+  network-request inspection, not just code reading. Keeps `app.bundle.js`
+  small; the heavy engines live in their own Vite-split chunks.
+- **Reuse the existing `marked`/`turndownService` round-trip instead of a
+  new dependency**: Phase 18's WYSIWYG editing and Phase 19/20's AI-suggestion
+  Accept flow both convert HTML back to markdown via the same
+  `turndownService` singleton already built for copy-as-markdown, and
+  convert markdown to HTML via the `marked` UMD global already used for
+  rendering — check whether an existing pipeline already does what a new
+  feature needs before reaching for a new library.
+- **mtime-based optimistic-concurrency check on writes**: `PUT /api/file`
+  (the tool's first-ever mutation endpoint) compares an `expectedMtimeMs`
+  sent by the client against the file's current on-disk mtime and returns
+  `409` with the current content on a mismatch, rather than silently
+  last-write-wins — a direct response to this repo's own documented history
+  of concurrent-session lost-write collisions. Any future write endpoint
+  should follow the same pattern.
 
 ## Component Relationships
 `app.ts` is the composition root: it constructs `StateManager` first (state

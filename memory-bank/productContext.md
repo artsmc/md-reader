@@ -24,10 +24,20 @@ directory is now switchable at runtime via a modal with autocomplete.
 - Never lose scroll position or open tabs across a reload
 
 ## Key Features
-- Sidebar file tree with folder filter/hide
-- Tabs with persisted state (open tabs, active tab, scroll position)
-- Visual/Raw view toggle per file
-- Mermaid diagram rendering with pan/zoom + lightbox
-- Cross-file content search
-- Copy-highlighted-text popover (visual & raw mode)
+- Sidebar file tree with folder filter/hide; backlinks panel ("what links
+  here") sibling to the heading outline/TOC panel
+- Tabs with persisted state (open tabs, active tab, scroll position),
+  including ad-hoc drag-and-drop files from outside the active root
+- Visual/Raw view toggle per file; in-place editing in both modes
+  (WYSIWYG in Visual, CodeMirror 6 in Raw) with mtime-based conflict
+  detection on save
+- Mermaid/Graphviz/D2 diagram rendering with pan/zoom + shared lightbox
+- HTML mini-browser (sandboxed iframe) and full-screen presentation mode
+  for both markdown slide decks and HTML decks
+- Cross-file and cross-root content search; fuzzy quick-open (Ctrl/Cmd+P)
+- Copy-highlighted-text popover (visual & raw mode), plus an AI action
+  menu on the same selection (rewrite/grammar/tone presets or a custom
+  instruction) with Accept/Reject before anything touches the document
+- Ask-your-docs AI chat panel with onboarding and question history
 - Runtime root directory switcher with autocomplete (recent + nearby dirs)
+- Local activity logging (SQLite); PWA installability

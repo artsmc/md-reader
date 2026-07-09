@@ -9,8 +9,16 @@
   `noUnusedParameters`), compiled/bundled by Vite for production
   (`dist/app.bundle.js`)
 - **Markdown rendering:** `marked` 12.x
-- **HTML→Markdown (copy feature):** `turndown` 7.x
-- **Diagrams:** `mermaid` 10.x + `svg-pan-zoom` 3.x for pan/zoom lightbox
+- **HTML→Markdown (copy feature, WYSIWYG save, AI-suggestion accept):**
+  `turndown` 7.x — one shared singleton reused across all three features
+- **Diagrams:** `mermaid` 10.x, `@viz-js/viz` (Graphviz), `@terrastruct/d2`,
+  `svg-pan-zoom` 3.x for the shared pan/zoom lightbox — all three engines
+  lazy-loaded only when their fence type is actually present
+- **Raw-mode source editing:** `@codemirror/*` 6.x (`state`/`view`/
+  `lang-markdown`/`language`/`commands`), lazy-loaded only on first entry
+  to raw edit mode — a separate Vite-split chunk, never in `app.bundle.js`
+- **UI animation:** `motion` 12.x (normal top-level import, unlike the
+  content-type engines above — used on every page load, not per-content-type)
 - **Linting/formatting:** `oxlint` + `oxfmt` (Rust-based, not ESLint/Prettier
   — chosen for near-instant feedback)
 - **No frontend framework** — vanilla TS + DOM APIs throughout `src/`
@@ -39,9 +47,18 @@ switcher modal (persisted to `localStorage`, applied via `POST /api/root`).
 - Single-user, localhost-only — no auth, no multi-tenancy, endpoints like
   `GET /api/nearby-dirs` are intentionally filesystem-wide (not confined to
   `ROOT_DIR`) since this is a trusted local tool
-- `resolveSafe()` in `server.js` still guards `/api/file` and `/assets/*`
+- `resolveSafe()` in `server.js` guards every file-serving AND file-writing
+  route (`GET`/`PUT /api/file`, `/assets/*`, `/raw-html`, `/api/backlinks`)
   against path traversal outside `ROOT_DIR` — that boundary is real even
-  though the tool is single-user
+  though the tool is single-user. `PUT /api/file` (Phase 18) is the first
+  mutation endpoint this tool has ever had and gets the same guard as every
+  read endpoint, with an added mtime-based conflict check (see
+  systemPatterns.md) since a write is irreversible in a way a read isn't.
+- `ai-service/` is a separate, isolated subprocess (own `package.json`,
+  loopback-only on `127.0.0.1:4401`) running Mastra agents over a LiteLLM
+  sandbox — the core app has zero new dependencies from it and degrades
+  gracefully (`503 service_unavailable`) if it isn't running. Powers both
+  the ask-your-docs chat panel and the AI action menu's suggestions.
 - Service worker (`public/sw.js`) caches only the app shell
   (`SHELL_URLS` allowlist), network-first — `/api/*` always goes to network
   so live edits during development are never masked by stale cache
