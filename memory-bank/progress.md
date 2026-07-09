@@ -117,18 +117,40 @@
   disk itself. Zero new npm dependencies in either runtime. A tab-change
   guard disables Accept (with an explicit notice) if the user switched
   tabs while a suggestion was in flight.
+- AI action menu (Phase 20): direct user feedback after testing Phase 19
+  ("the button is not very clear, I'm looking for a set of AI options" /
+  "even an input box where I can type up what I want") replaced the single
+  fixed "Suggest edit" action with a structured menu — Notion's AI
+  text-selection menu used as the literal reference pattern. New
+  `src/suggestMenu.ts` (standalone, mirrors `paletteManager.ts`) offers 7
+  presets (Rewrite, Check grammar, Shorter, Descriptive, Detailed, Friendly,
+  Professional — grouped into ungrouped/"MAKE IT"/"CHANGE TONE TO" sections)
+  plus a free-text custom-instruction input (500-char cap, no-op on empty
+  submit). The entire Phase 19 result-panel pipeline (loading → preview →
+  Accept/Reject → dirty flag) is reused unchanged — only the trigger path
+  changed: clicking the renamed "✦ AI edits ▾" button now opens the menu
+  instead of firing a request immediately; picking any item calls the same
+  `trigger()` with a new `instruction` parameter that flows through
+  `server.js` → `ai-service`'s prompt construction. "Continue writing" was
+  explicitly descoped (named Phase 21 follow-up — it needs an insert-after
+  rather than replace-in-place DOM path, real added scope vs. the other 7
+  actions which all reuse the existing Replace pipeline identically). Zero
+  new npm dependencies.
 
 ## What's Left to Build
-Nothing outstanding from this session's own work. A further ask-your-docs
-retrieval latency improvement (batching multiple file reads per tool call)
-may be mid-flight from a concurrent session — see `specs/phase-15/` before
-assuming it's done or picking it up.
+"Continue writing" (Phase 21, explicitly descoped from Phase 20 — needs an
+insert-after-selection DOM path instead of replace-in-place) is a named
+follow-up, not yet started. A further ask-your-docs retrieval latency
+improvement (batching multiple file reads per tool call) may be mid-flight
+from a concurrent session — see `specs/phase-15/` before assuming it's done
+or picking it up.
 
 ## Current Status
 Core browsing, search, diagrams, AI docs Q&A with history, activity
-logging, ad-hoc file open, the backlinks panel, in-place editing, and
-AI-assisted suggest-edit are all shipped and interactively verified. See
-`activeContext.md`'s Current Focus for the latest state.
+logging, ad-hoc file open, the backlinks panel, in-place editing, and the
+AI action menu (suggest-edit with presets + custom instructions) are all
+shipped and interactively verified. See `activeContext.md`'s Current Focus
+for the latest state.
 
 ## Known Issues
 None open. Every bug found across this repo's history was found and fixed

@@ -660,10 +660,42 @@ and committing it directly. Consistent with Phase 17-18's finding: check
 actual file/git state, not task-board status or agent idle signals, before
 deciding an agent needs to be taken over.
 
+**Phase 20 (done): AI action menu.** Direct user feedback on the just-shipped
+Phase 19 ("not very clear, I'm looking for a set of AI options" / "even an
+input box where I can type up what I want"), with a screenshot of Notion's
+AI text-selection menu as the literal structural reference. New
+`src/suggestMenu.ts` (standalone, mirrors `paletteManager.ts`/`dirPicker.ts`)
+replaces the single fixed "Suggest edit" action with 7 presets in
+ungrouped/"MAKE IT"/"CHANGE TONE TO" sections plus a free-text custom
+input. Deliberately reused 100% of Phase 19's result-panel pipeline
+(loading/preview/Accept/Reject/dirty-flag/tab-change-guard) unchanged —
+the only thing that changed is what happens between clicking the trigger
+and the request firing: a new `instruction` field threads through
+`suggestEdit.ts` → `server.js` → `ai-service`'s prompt construction.
+"Continue writing" was explicitly named out of scope (Phase 21 follow-up)
+rather than half-implemented, since it needs a materially different
+insert-after DOM path unlike the other 7 actions.
+
+**This was the first phase in the session driven by live user feedback on a
+shipped feature rather than a self-generated roadmap item** — worth noting
+the pattern held up: spec-plan → spec-review → plan → execute →
+live-verify worked identically well for an iteration as it did for a new
+feature, and reusing the existing pipeline instead of rebuilding kept the
+blast radius small (`copyPopover.ts` needed zero changes at all).
+
+**Both dev-server-restart gotchas from Phase 19 recurred exactly as
+predicted** — `server.js` and `ai-service` both needed explicit restarts
+after their respective route/schema changes landed, confirmed via `ps aux`
+start-time checks before assuming a 404/stale-behavior was a real bug.
+Worth promoting from "gotcha" to "standard step": restart both processes
+as the first action of live verification for any phase touching either
+backend, rather than debugging a confusing symptom into that conclusion
+each time.
+
 ## Next Steps
-Nothing outstanding from this session's own work — Phases 17, 18, and 19
-(the full original three-item roadmap) are all shipped, live-verified, and
-documented. A further ask-your-docs retrieval latency improvement
+"Continue writing" (Phase 21) is a named, not-yet-started follow-up —
+insert-after-selection DOM path instead of replace-in-place, different
+Accept logic. A further ask-your-docs retrieval latency improvement
 (batching multiple file reads into one tool call) may still be in flight
 from a concurrent session — check `specs/phase-15/` and `git log` before
 assuming it's finished, or picking it up yourself.
