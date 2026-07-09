@@ -22,6 +22,7 @@ import { ChatManager } from './chatManager';
 import { AdhocManager } from './adhocManager';
 import { EditManager } from './editManager';
 import { SuggestEditManager } from './suggestEdit';
+import { SuggestMenuManager } from './suggestMenu';
 import { expandAncestors, animateHeightToggle } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
@@ -255,6 +256,11 @@ const suggestEditManager = new SuggestEditManager({
   getFileContent: (p) => fileManager.getContent(p) ?? undefined,
 });
 
+// Phase 20: the suggest-btn click now opens an action menu (instead of firing
+// a request directly) - picking a preset or submitting custom text is what
+// actually calls trigger(), now carrying the chosen instruction.
+const suggestMenuManager = new SuggestMenuManager();
+
 const copyPopover = new CopyPopoverManager(
   state,
   {
@@ -266,7 +272,11 @@ const copyPopover = new CopyPopoverManager(
     scrollEl: mainEl,
     suggestBtnEl: requireEl('suggest-btn'),
   },
-  (snippet, range, path) => void suggestEditManager.trigger(snippet, range, path),
+  (snippet, range, path) => {
+    suggestMenuManager.open(range, {
+      onSelect: (instruction) => void suggestEditManager.trigger(snippet, range, path, instruction),
+    });
+  },
 );
 
 // Seed FileManager's in-memory scroll map from whatever was persisted last
@@ -1379,6 +1389,11 @@ document.addEventListener('keydown', (e) => {
     // every other case is unchanged from before this feature.
     if (presentationActive) {
       exitPresentation();
+    } else if (suggestMenuManager.isOpen()) {
+      // Phase 20: the action menu opens BEFORE the result panel in the normal
+      // flow (pick an action -> menu closes -> result panel opens), so it's
+      // the outermost of the two and must be checked first here.
+      suggestMenuManager.close();
     } else if (suggestEditManager.isOpen()) {
       // Phase 19: a transient, explicitly-triggered overlay - same rank as
       // palette below (both close before anything else), checked first here
