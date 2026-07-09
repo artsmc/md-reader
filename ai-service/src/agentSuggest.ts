@@ -17,8 +17,9 @@ const MODEL_ALIAS: Record<ModelTier, string> = {
 };
 
 const INSTRUCTIONS =
-  'You are a markdown editing assistant. You receive a snippet of markdown text ' +
-  'and its surrounding document context. Rewrite or improve the snippet. ' +
+  'You are a markdown editing assistant. You receive a snippet of markdown text, ' +
+  'its surrounding document context, and a specific instruction for how to edit it. ' +
+  'Follow the instruction exactly. ' +
   'Your ENTIRE response is inserted verbatim, character-for-character, to replace ' +
   'the original snippet in a live document. Because of this:\n' +
   '- Output ONLY the rewritten markdown itself.\n' +
