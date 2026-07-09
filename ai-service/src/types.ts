@@ -23,3 +23,16 @@ export interface AskResponse {
 export interface AskErrorResponse {
   error: string;
 }
+
+/** POST /suggest-edit request body. */
+export interface SuggestRequest {
+  snippet: string;
+  context: string;  // Raw markdown of the full document; may be empty string
+  model: ModelTier;
+}
+
+/** POST /suggest-edit success response (HTTP 200). */
+export interface SuggestResponse {
+  suggestion: string;
+}
+// Error responses reuse the existing AskErrorResponse shape { error: string }.
