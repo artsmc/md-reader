@@ -526,6 +526,35 @@ app.post('/api/ask', async (req, res) => {
   }
 });
 
+app.post('/api/suggest-edit', async (req, res) => {
+  const { snippet, context, model } = req.body || {};
+  if (typeof snippet !== 'string' || !snippet.trim())
+    return res.status(400).json({ error: 'invalid_request' });
+  const effectiveContext = typeof context === 'string' ? context : '';
+  const effectiveModel   = model || 'cheap';
+  try {
+    const r = await fetch('http://127.0.0.1:4401/suggest-edit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ snippet, context: effectiveContext, model: effectiveModel }),
+      // Single-shot completion, no multi-turn tool-calling loop (unlike /api/ask's
+      // 90s), so a much shorter timeout is correct here.
+      signal: AbortSignal.timeout(30_000),
+    });
+    const body = await r.json();
+    if (r.ok) {
+      logEvent('suggest_edit', ROOT_DIR, {
+        snippetLength: snippet.length,
+        model: effectiveModel,
+      });
+    }
+    return res.status(r.ok ? 200 : 502).json(body);
+  } catch (err) {
+    const down = err.code === 'ECONNREFUSED' || err.name === 'TypeError';
+    return res.status(503).json({ error: down ? 'service_unavailable' : 'proxy_error' });
+  }
+});
+
 app.get('/api/ask-history', (req, res) => {
   const root = (req.query.root || '').toString().trim();
   if (!root) return res.status(400).json({ error: 'root_required' });
