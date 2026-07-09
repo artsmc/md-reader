@@ -41,7 +41,7 @@ export class SuggestEditManager {
    * is the tab path at trigger time, re-checked on Accept. No click-away handler
    * is wired, so a click while loading never cancels the request (FRD US-01).
    */
-  public async trigger(snippet: string, range: Range, capturedPath: string): Promise<void> {
+  public async trigger(snippet: string, range: Range, capturedPath: string, instruction: string): Promise<void> {
     const panel = this._ensurePanel();
     this._showLoading();
     panel.classList.remove('hidden');
@@ -51,7 +51,7 @@ export class SuggestEditManager {
       const res = await fetch('/api/suggest-edit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ snippet, context, model: 'cheap' }),
+        body: JSON.stringify({ snippet, context, model: 'cheap', instruction }),
       });
       if (!res.ok) {
         let code = '';
