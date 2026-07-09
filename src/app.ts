@@ -275,7 +275,7 @@ const copyPopover = new CopyPopoverManager(
   },
   (snippet, range, path) => {
     suggestMenuManager.open(range, {
-      onSelect: (instruction) => void suggestEditManager.trigger(snippet, range, path, instruction),
+      onSelect: (instruction, mode) => void suggestEditManager.trigger(snippet, range, path, instruction, mode),
     });
   },
 );

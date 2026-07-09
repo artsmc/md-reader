@@ -6,25 +6,39 @@
  * (mirrors paletteManager / dirPicker).
  */
 
+/** Whether a suggestion replaces the selection in place, or is inserted after it (Phase 22). */
+export type SuggestMode = "replace" | "continue";
+
 /** Fired when a preset item or a custom instruction is submitted. */
 export interface SuggestMenuCallbacks {
-  onSelect: (instruction: string) => void;
+  onSelect: (instruction: string, mode: SuggestMode) => void;
 }
 
 /** Positioning constants (px): flip-above threshold and viewport inset. */
 const FLIP_THRESHOLD = 280;
 const EDGE_INSET = 8;
 
-/** Preset instruction strings keyed by each button's data-action (TR.md §5). */
-const PRESETS: Record<string, string> = {
-  rewrite: "Rewrite this for clarity and flow.",
-  grammar:
-    "Fix grammar, spelling, and punctuation only. Do not change meaning, tone, or structure — make the minimum changes needed.",
-  shorter: "Condense this text. Preserve all key meaning but use fewer words.",
-  descriptive: "Make this more vivid and specific. Add concrete sensory or contextual detail.",
-  detailed: "Expand this with more thorough explanation and supporting context.",
-  friendly: "Rewrite in a casual, warm, and approachable tone.",
-  professional: "Rewrite in a formal, polished, and professional tone.",
+/** Preset instructions + insertion mode, keyed by each button's data-action (TR.md §5, Phase 22 TR.md §3.1). */
+const PRESETS: Record<string, { instruction: string; mode: SuggestMode }> = {
+  continue: {
+    instruction:
+      "Continue writing from where this text ends. Write 1–3 more sentences in the same voice, tone, and style, picking up naturally where the selection leaves off. Output ONLY the new continuation — do not repeat or rephrase any part of the original text.",
+    mode: "continue",
+  },
+  rewrite: { instruction: "Rewrite this for clarity and flow.", mode: "replace" },
+  grammar: {
+    instruction:
+      "Fix grammar, spelling, and punctuation only. Do not change meaning, tone, or structure — make the minimum changes needed.",
+    mode: "replace",
+  },
+  shorter: { instruction: "Condense this text. Preserve all key meaning but use fewer words.", mode: "replace" },
+  descriptive: {
+    instruction: "Make this more vivid and specific. Add concrete sensory or contextual detail.",
+    mode: "replace",
+  },
+  detailed: { instruction: "Expand this with more thorough explanation and supporting context.", mode: "replace" },
+  friendly: { instruction: "Rewrite in a casual, warm, and approachable tone.", mode: "replace" },
+  professional: { instruction: "Rewrite in a formal, polished, and professional tone.", mode: "replace" },
 };
 
 /** Ordered menu sections as [actionKey, label] pairs; null label = ungrouped. */
@@ -32,6 +46,7 @@ const SECTIONS: { label: string | null; items: [string, string][] }[] = [
   {
     label: null,
     items: [
+      ["continue", "Continue writing"],
       ["rewrite", "Rewrite"],
       ["grammar", "Check grammar"],
     ],
@@ -103,8 +118,8 @@ export class SuggestMenuManager {
         const btn = this._el("button", "suggest-menu-item", text);
         btn.type = "button";
         btn.dataset.action = action;
-        btn.dataset.instruction = PRESETS[action];
-        btn.addEventListener("click", () => this._submit(PRESETS[action]));
+        btn.dataset.instruction = PRESETS[action].instruction;
+        btn.addEventListener("click", () => this._submit(PRESETS[action].instruction, PRESETS[action].mode));
         menu.appendChild(btn);
       }
     });
@@ -117,12 +132,12 @@ export class SuggestMenuManager {
     input.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();
-      this._submit(input.value);
+      this._submit(input.value, "replace");
     });
     const send = this._el("button", "suggest-menu-send", "↵");
     send.type = "button";
     send.setAttribute("aria-label", "Send");
-    send.addEventListener("click", () => this._submit(input.value));
+    send.addEventListener("click", () => this._submit(input.value, "replace"));
     custom.appendChild(input);
     custom.appendChild(send);
     menu.appendChild(custom);
@@ -157,10 +172,10 @@ export class SuggestMenuManager {
     menu.style.left = `${left}px`;
   }
 
-  private _submit(instruction: string): void {
+  private _submit(instruction: string, mode: SuggestMode): void {
     const trimmed = instruction.trim();
     if (!trimmed || !this._currentCallbacks) return; // FRD US-03: empty = no-op
-    this._currentCallbacks.onSelect(trimmed);
+    this._currentCallbacks.onSelect(trimmed, mode);
     this.close();
   }
 }

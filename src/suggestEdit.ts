@@ -9,6 +9,9 @@
 
 const CONTEXT_CAP = 8000;
 
+/** Whether a suggestion replaces the selection in place, or is inserted after it (Phase 22). Defined locally (not imported from suggestMenu.ts) to keep this module standalone. */
+type SuggestMode = "replace" | "continue";
+
 /** Dependencies injected by app.ts. enterEditMode is synchronous + idempotent. */
 export interface SuggestEditCallbacks {
   enterEditMode: () => void;
@@ -41,7 +44,13 @@ export class SuggestEditManager {
    * is the tab path at trigger time, re-checked on Accept. No click-away handler
    * is wired, so a click while loading never cancels the request (FRD US-01).
    */
-  public async trigger(snippet: string, range: Range, capturedPath: string, instruction: string): Promise<void> {
+  public async trigger(
+    snippet: string,
+    range: Range,
+    capturedPath: string,
+    instruction: string,
+    mode: SuggestMode,
+  ): Promise<void> {
     const panel = this._ensurePanel();
     this._showLoading();
     panel.classList.remove('hidden');
@@ -64,14 +73,14 @@ export class SuggestEditManager {
         return;
       }
       const data = (await res.json()) as { suggestion?: string };
-      this._showResult(data.suggestion ?? '', range, capturedPath);
+      this._showResult(data.suggestion ?? '', range, capturedPath, mode);
     } catch {
       this._showNotice('Request timed out'); // no response: unreachable / dropped / timeout
     }
   }
 
   /** Applies `suggestion` into the captured range, guarding against a tab switch. */
-  private applyAccept(suggestion: string, range: Range, capturedPath: string): void {
+  private applyAccept(suggestion: string, range: Range, capturedPath: string, mode: SuggestMode): void {
     if (this.callbacks.getCurrentPath() !== capturedPath) {
       this._showNotice('Tab changed — cannot apply suggestion');
       return;
@@ -81,8 +90,23 @@ export class SuggestEditManager {
     tmp.innerHTML = marked.parse(suggestion) as string;
     const frag = document.createDocumentFragment();
     while (tmp.firstChild) frag.appendChild(tmp.firstChild);
-    range.deleteContents();
-    range.insertNode(frag);
+    if (mode === 'replace') {
+      range.deleteContents();
+      range.insertNode(frag);
+    } else {
+      // Insert as a sibling AFTER the enclosing block, not at the raw collapsed
+      // point — that point is still inside the block (e.g. a <p>), so
+      // range.insertNode() there would nest the new block element inside it.
+      const endNode = range.endContainer;
+      const endEl = endNode.nodeType === Node.TEXT_NODE ? endNode.parentElement : (endNode as Element);
+      const block = endEl?.closest('p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, pre');
+      if (block?.parentNode) {
+        block.parentNode.insertBefore(frag, block.nextSibling);
+      } else {
+        range.collapse(false);
+        range.insertNode(frag);
+      }
+    }
     this.callbacks.markDirty();
     this.closePanel();
   }
@@ -107,11 +131,11 @@ export class SuggestEditManager {
     this._setActions();
   }
 
-  private _showResult(suggestion: string, range: Range, capturedPath: string): void {
+  private _showResult(suggestion: string, range: Range, capturedPath: string, mode: SuggestMode): void {
     this._setState(false, true, false);
     this.resultEl!.textContent = suggestion;
     this._setActions(
-      ['Accept', 'suggest-accept', () => this.applyAccept(suggestion, range, capturedPath)],
+      ['Accept', 'suggest-accept', () => this.applyAccept(suggestion, range, capturedPath, mode)],
       ['Reject', 'suggest-reject', () => this.closePanel()],
     );
   }
