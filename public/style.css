@@ -343,6 +343,21 @@ html, body {
   color: var(--text-dim);
 }
 
+/* Directory chevron — rotates via :has() when children are expanded.
+   Progressive enhancement: chevron shows without :has() but won't rotate. [Phase 21 TR §5.1] */
+.tree-dir > .tree-label::before {
+  content: '▸';
+  display: inline-block;
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-right: 4px;
+  transition: rotate 150ms ease-out;
+}
+
+.tree-dir:has(.tree-children:not(.collapsed)) > .tree-label::before {
+  rotate: 90deg;
+}
+
 .tree-label {
   display: block;
   padding: 3px 6px;
@@ -368,7 +383,7 @@ html, body {
 
 .tree-children {
   margin-left: 14px;
-  border-left: 1px dashed var(--border);
+  border-left: 1px solid var(--border-subtle);
   padding-left: 6px;
 }
 
@@ -387,12 +402,12 @@ html, body {
   top: 0;
   z-index: 11;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 2px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
   margin: 0 -50px;
-  padding: 6px 50px 0;
+  padding: 4px 50px;
   overflow-x: auto;
   overflow-y: hidden;
   height: 40px;
@@ -411,11 +426,10 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  padding: 6px 8px 6px 12px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 5px 10px 5px 12px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
@@ -424,15 +438,14 @@ html, body {
 }
 
 .tab:hover {
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .tab.active {
-  background: var(--bg-panel);
+  background: var(--surface-2);
   color: var(--text);
-  border-color: var(--border);
-  position: relative;
-  top: 1px;
+  position: static;
 }
 
 .tab-close {
@@ -467,6 +480,16 @@ html, body {
 
 #toolbar.hidden {
   display: none;
+}
+
+/* Toolbar/tabbar translucency — falls back to solid --surface-1 (via bg-panel)
+   in browsers without backdrop-filter support. [Phase 21 TR §6.2] */
+@supports (backdrop-filter: blur(1px)) {
+  #toolbar, #tabbar {
+    background: var(--surface-1-alpha);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 #toolbar-path {
@@ -843,14 +866,6 @@ html, body {
 #root-confirm:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .root-switcher-btn,
-  #root-cancel,
-  #root-confirm {
-    transition: none;
-  }
 }
 
 /* ── Root Dir Dropdown ─────────────────────────────────────────── */
@@ -1398,13 +1413,6 @@ html, body {
   width: 28px;
   height: 28px;
   font-size: 14px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .html-trust-banner-btn,
-  #present-btn {
-    transition: none;
-  }
 }
 
 /* ── Ask-Your-Docs Chat Panel (Phase 9) ────────────────────────── */
@@ -2175,17 +2183,6 @@ button:disabled {
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #btn-edit,
-  #btn-save,
-  #btn-cancel,
-  #conflict-overwrite,
-  #conflict-reload,
-  #conflict-cancel {
-    transition: none;
-  }
-}
-
 /* ── Phase 19: AI Suggest Edit ──────────────────────────────────── */
 /*
  * "Suggest edit" button lives inside #copy-popover next to Copy Markdown,
@@ -2369,15 +2366,6 @@ button:disabled {
   display: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .suggest-panel .suggest-actions button {
-    transition: none;
-  }
-  .suggest-panel .suggest-loading::before {
-    animation: none;
-  }
-}
-
 /* ── Phase 20: AI Action Menu ───────────────────────────────────── */
 /*
  * A small fixed-position action menu (SuggestMenuManager, src/suggestMenu.ts)
@@ -2504,4 +2492,47 @@ button:disabled {
 .suggest-menu-send:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* ── Phase 21: Panel Enter Transitions ──────────────────────────── */
+/*
+ * All 6 toggle panels animate on ENTER only (opacity + 6px rise) via
+ * @starting-style. `display` is intentionally NOT in the transition (no
+ * allow-discrete), so exits are instant and any JS reading
+ * classList.contains('hidden') synchronously is never affected. Browsers
+ * without @starting-style show instant display. [Phase 21 TR §4]
+ */
+#outline-panel:not(.hidden),
+#backlinks-panel:not(.hidden),
+#chat-panel:not(.hidden),
+.suggest-panel:not(.hidden),
+.suggest-menu:not(.hidden),
+#folder-filter-panel:not(.hidden) {
+  transition: opacity 150ms ease-out, translate 150ms ease-out;
+}
+
+@starting-style {
+  #outline-panel:not(.hidden),
+  #backlinks-panel:not(.hidden),
+  #chat-panel:not(.hidden),
+  .suggest-panel:not(.hidden),
+  .suggest-menu:not(.hidden),
+  #folder-filter-panel:not(.hidden) {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* ── Phase 21: Global Reduced-Motion Kill Switch ────────────────── */
+/*
+ * Replaces all previously-scoped prefers-reduced-motion blocks. Must remain
+ * the LAST rule in this file. [Phase 21 TR §7]
+ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration:        0.01ms !important;
+    animation-iteration-count: 1      !important;
+    transition-duration:       0.01ms !important;
+    scroll-behavior:           auto   !important;
+  }
 }
