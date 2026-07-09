@@ -14,7 +14,11 @@
  * fences follow the same pattern again via data-d2-source, rendering through
  * `runD2`.
  *
- * Dependency graph: imports state.ts and domHelpers.ts only (see state.ts header for the full graph).
+ * Mermaid rendering is hybrid: each fence first tries beautifulMermaid.ts
+ * (theme-following SVG via the `beautiful-mermaid` npm package); unsupported
+ * types (gantt, pie, ...) and failures fall back to the stock UMD `mermaid`.
+ *
+ * Dependency graph: imports state.ts, domHelpers.ts, and beautifulMermaid.ts (see state.ts header for the full graph).
  *
  * marked/mermaid are UMD globals (see src/types.d.ts) loaded via <script> in
  * index.html, not npm imports - see that file's header for why. `@viz-js/viz`
@@ -35,6 +39,7 @@
  */
 import type { StateManager, ViewMode } from './state';
 import { escapeAttr, normalizeRelativePath, resolveAssetUrl } from './domHelpers';
+import { tryRenderBeautiful } from './beautifulMermaid';
 
 /** Extensions a markdown link may point at directly (opened in a new tab rather than routed as a doc). */
 const CLIENT_ASSET_EXTENSIONS = new Set([
@@ -78,14 +83,29 @@ export class RenderingEngine {
   }
 
   /**
-   * Runs mermaid.run() over every `.mermaid-target` under `root`. Must be called after `root`
-   * has been inserted into the document (mermaid measures rendered layout). Returns the
-   * resulting SVGs so callers can wire up lightbox click handlers.
+   * Renders every `.mermaid-target` under `root`. Each diagram first goes through
+   * `tryRenderBeautiful` (beautiful-mermaid: theme-following SVG, see beautifulMermaid.ts);
+   * unsupported types (gantt, pie, ...) and render failures fall back per-diagram to stock
+   * `mermaid.run()` (dark-themed SVG on the always-dark wrap). Must be called after `root`
+   * has been inserted into the document (stock mermaid measures rendered layout). Returns
+   * the resulting SVGs so callers can wire up lightbox click handlers.
    */
   async runMermaid(root: HTMLElement): Promise<SVGElement[]> {
     const targets = root.querySelectorAll<HTMLElement>('.mermaid-target');
     if (targets.length === 0) return [];
-    await mermaid.run({ nodes: targets });
+
+    const fallback: HTMLElement[] = [];
+    for (const target of targets) {
+      const wrap = target.closest<HTMLElement>('.mermaid-wrap');
+      const svg = await tryRenderBeautiful(wrap?.dataset.mermaidSource ?? '');
+      if (svg && wrap) {
+        target.replaceChildren(svg);
+        wrap.classList.add('bm-rendered');
+      } else {
+        fallback.push(target);
+      }
+    }
+    if (fallback.length > 0) await mermaid.run({ nodes: fallback });
     return Array.from(root.querySelectorAll<SVGElement>('.mermaid-wrap svg'));
   }
 

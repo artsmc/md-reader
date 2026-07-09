@@ -649,6 +649,17 @@ html, body {
   color: #8a8d91; /* pinned literal: sits on the always-dark --surface-diagram */
 }
 
+/* beautiful-mermaid output (see beautifulMermaid.ts) derives every color from
+   this app's own tokens, so unlike stock mermaid's dark-themed SVGs it follows
+   the active theme and sits on the normal content surface, not the dark island. */
+.mermaid-wrap.bm-rendered {
+  background: var(--surface-0);
+}
+
+.mermaid-wrap.bm-rendered .zoom-hint {
+  color: var(--text-dim);
+}
+
 #lightbox {
   position: fixed;
   inset: 0;
@@ -689,6 +700,15 @@ html, body {
 #lightbox-canvas svg {
   width: 100%;
   height: 100%;
+}
+
+/* Zoomed beautiful-mermaid SVGs (data-bm) use theme-derived colors, so on the
+   lightbox's dark glass they need a theme-following backdrop; other renderers'
+   SVGs either carry their own background (d2/graphviz) or are dark-themed
+   (stock mermaid) and read fine on the glass as-is. */
+#lightbox-canvas svg[data-bm] {
+  background: var(--surface-0);
+  border-radius: var(--radius-md);
 }
 
 #copy-popover {

@@ -58,8 +58,9 @@ Environment variables: `MD_READER_ROOT` (default `/home/artsmc/applications`), `
 ```
 domHelpers.ts     (no src imports — pure utilities)
 state.ts          (no src imports — leaf)
+beautifulMermaid.ts (no src imports — lazy-imports the beautiful-mermaid npm package)
 fileManager.ts    → state
-rendering.ts      → state, domHelpers
+rendering.ts      → state, domHelpers, beautifulMermaid
 viewModes.ts      → state, rendering
 searchManager.ts  → state, domHelpers
 copyPopover.ts    → state, domHelpers
@@ -74,7 +75,8 @@ app.ts            → all of the above
 
 - **`state.ts` / `StateManager`** — Single source of truth. Persists to `localStorage` under key `md-reader-state`. `expandedPaths` and `hiddenFolders` are `Set<string>` in memory, serialized as arrays. `rootDir` persists the active root.
 - **`fileManager.ts` / `FileManager`** — Fetches and caches file content (`Map<path, string>`), tracks per-tab scroll positions, owns tab open/close logic.
-- **`rendering.ts` / `RenderingEngine`** — Configures `marked` once (custom renderer overrides add `data-md-href`/`data-md-src` for copy-as-markdown). Wraps Mermaid fences before calling `mermaid.run()`. Returns a detached `HTMLElement`.
+- **`rendering.ts` / `RenderingEngine`** — Configures `marked` once (custom renderer overrides add `data-md-href`/`data-md-src` for copy-as-markdown). Wraps Mermaid fences; rendering is hybrid — `beautifulMermaid.ts` first (theme-following SVG, `.bm-rendered` wrap class), stock `mermaid.run()` fallback for unsupported types (gantt, pie, …) on the always-dark `--surface-diagram` island. Returns a detached `HTMLElement`.
+- **`beautifulMermaid.ts`** — `tryRenderBeautiful(source)`: renders supported Mermaid types via the `beautiful-mermaid` npm package (lazy `import()`, same pattern as D2/Graphviz), passing app tokens as the SVG's color variables so diagrams re-theme live with the theme toggle. Returns `null` for unsupported types or failures (allowlist: flowchart/graph, sequence, state, class, ER, xychart).
 - **`viewModes.ts` / `ViewModeManager`** — Owns the raw/rendered toggle.
 - **`searchManager.ts` / `SearchManager`** — Tree name filter + debounced `/api/search` content search. Handles both single-root and multi-root ("Pinned + Recent") scopes. Scope resets to "This project" on each page load.
 - **`copyPopover.ts` / `CopyPopoverManager`** — Selection tracking and copy-as-markdown popover.
