@@ -609,13 +609,64 @@ contamination (Phase 10 tab-sharing, the Phase 17 git-reset, and now this),
 worth checking `GET /api/root` early in any test session that spans more
 than a few seconds.
 
+**Phase 19 (done): AI-assisted suggest-edit.** New tools-free, single-shot
+`createSuggestAgent` in `ai-service/src/agentSuggest.ts` behind a new `POST
+/suggest-edit` route, proxied via `POST /api/suggest-edit` in `server.js`
+(mirrors `/api/ask`'s exact error-handling shape, shorter 30s timeout since
+there's no multi-turn tool-calling loop to wait on). New standalone
+`src/suggestEdit.ts` (mirrors `paletteManager.ts` — no `src/` imports,
+callbacks injected by `app.ts`) owns the suggestion panel; `copyPopover.ts`
+gained an additive "Suggest edit" button next to the existing Copy Markdown
+button, hidden outside rendered view. Accept enters Phase 18 edit mode if
+needed, inserts the suggestion at the captured Range, marks dirty — Save
+still goes through Phase 18's existing flow untouched.
+
+**Real bug found via live testing against the actual LiteLLM sandbox, not
+caught by any static check:** `claude-3-haiku` reliably ignored the agent's
+explicit "no preamble" instruction, prefixing responses with lead-ins like
+"Here's a rewritten version:" that would have been inserted verbatim into
+the user's document. Fixed with a stronger, more explicit prompt (negative
+examples) AND a conservative server-side `stripPreamble()` regex as
+defense-in-depth — prompt instructions alone are not a structural
+guarantee, especially on a cheap/fast model tier. Confirmed clean across
+multiple live requests after the fix. This is the kind of bug that only
+surfaces by actually calling the real model, not by reading the prompt and
+assuming it will be followed.
+
+**Two dev-server-restart gotchas hit during this phase's live
+verification, worth remembering for any future backend change:** (1) both
+`server.js` and `ai-service` run as plain `node`/`tsx` processes with no
+watch/auto-restart — a new route added to either does NOT take effect
+until that specific process is killed and restarted, which is easy to
+forget when a process has been running since before your changes landed
+(confirmed via `ps aux` showing a start time earlier than the relevant
+commits). A `/api/suggest-edit` POST returning an HTML doctype instead of
+JSON was the tell here — Vite's SPA-fallback middleware serving `index.html`
+for an unmatched route looks superficially like "the endpoint doesn't
+exist" but is actually "the process serving it is stale." (2) Root-switch
+contamination from a concurrent session (documented twice already this
+session) recurred a third time mid-verification — always `GET /api/root`
+before trusting a confusing 404/error during a live test that spans more
+than a few seconds.
+
+**Agent reliability pattern confirmed again:** of 8 parallel agents
+dispatched for Phase 19, 2 stalled with zero committed output (the CSS
+task and the frontend module task) despite both eventually being fully
+correct once I read their in-progress working-tree content directly — one
+finished and committed literally while I was in the process of deciding to
+take it over (a genuine race, not a failure), the other never produced a
+commit and was finished by reading its complete, correct, uncommitted draft
+and committing it directly. Consistent with Phase 17-18's finding: check
+actual file/git state, not task-board status or agent idle signals, before
+deciding an agent needs to be taken over.
+
 ## Next Steps
-An AI-assisted right-click "suggest edit" feature (Phase 19) is planned
-next, gated on Phase 18's editor surface (now shipped). A further
-ask-your-docs retrieval latency improvement (batching multiple file reads
-into one tool call) may still be in flight from a concurrent session —
-check `specs/phase-15/` and `git log` before assuming it's finished, or
-picking it up yourself.
+Nothing outstanding from this session's own work — Phases 17, 18, and 19
+(the full original three-item roadmap) are all shipped, live-verified, and
+documented. A further ask-your-docs retrieval latency improvement
+(batching multiple file reads into one tool call) may still be in flight
+from a concurrent session — check `specs/phase-15/` and `git log` before
+assuming it's finished, or picking it up yourself.
 
 ## Blockers
 None currently.

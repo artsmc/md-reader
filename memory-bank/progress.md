@@ -102,19 +102,33 @@
   ad-hoc files (separate SQLite persistence, no filesystem path) and
   `.html`/`.htm` files (iframe-rendered, not markdown) are explicitly out of
   scope, with the Edit button disabled and tooltipped for both.
+- AI-assisted suggest-edit (Phase 19): select a passage in rendered view,
+  click "Suggest edit" (a second button added to the existing copy-selection
+  popover), and get an AI rewrite back in a preview panel with Accept/Reject.
+  New tools-free, single-shot Mastra agent in `ai-service/` (no
+  multi-turn tool-calling loop like the docs-qa agent needs — it only ever
+  sees the snippet + a capped window of document context passed directly in
+  the prompt) behind a new `POST /suggest-edit` route, proxied via a new
+  `POST /api/suggest-edit` in `server.js` mirroring `/api/ask`'s exact
+  error-handling shape. Accept enters Phase 18 edit mode if not already
+  active, inserts the suggestion (parsed via the existing `marked` global)
+  at the originally-selected DOM Range, and marks the file dirty — Phase
+  18's own Save/Cancel then owns persistence; suggest-edit never writes to
+  disk itself. Zero new npm dependencies in either runtime. A tab-change
+  guard disables Accept (with an explicit notice) if the user switched
+  tabs while a suggestion was in flight.
 
 ## What's Left to Build
-An AI-assisted right-click "suggest edit" feature (Phase 19, planned,
-depends on Phase 18's editor surface) is the next phase queued up. A
-further ask-your-docs retrieval latency improvement (batching multiple
-file reads per tool call) may be mid-flight from a concurrent session — see
-`specs/phase-15/` before assuming it's done or picking it up.
+Nothing outstanding from this session's own work. A further ask-your-docs
+retrieval latency improvement (batching multiple file reads per tool call)
+may be mid-flight from a concurrent session — see `specs/phase-15/` before
+assuming it's done or picking it up.
 
 ## Current Status
 Core browsing, search, diagrams, AI docs Q&A with history, activity
-logging, ad-hoc file open, the backlinks panel, and in-place editing are
-all shipped and interactively verified. See `activeContext.md`'s Current
-Focus for the latest state.
+logging, ad-hoc file open, the backlinks panel, in-place editing, and
+AI-assisted suggest-edit are all shipped and interactively verified. See
+`activeContext.md`'s Current Focus for the latest state.
 
 ## Known Issues
 None open. Every bug found across this repo's history was found and fixed
