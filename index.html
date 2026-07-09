@@ -57,7 +57,15 @@
         </div>
       </div>
       <div id="toolbar-divider"></div>
-      <div id="toolbar-action-cluster"></div>
+      <div id="toolbar-action-cluster">
+        <!-- Phase 18: in-place editing. btn-save/btn-cancel ship hidden and
+             are revealed by editManager.ts on entering edit mode (a later
+             wave wires the behaviour). present-btn/chat-toggle are appended
+             here dynamically by app.ts, after these static buttons. -->
+        <button id="btn-edit">Edit</button>
+        <button id="btn-save" hidden>Save</button>
+        <button id="btn-cancel" hidden>Cancel</button>
+      </div>
     </div>
     <div id="placeholder">Select a markdown file from the sidebar.</div>
     <div id="content" style="display:none"></div>
@@ -75,6 +83,22 @@
     <div class="root-modal-actions">
       <button id="root-cancel">Cancel</button>
       <button id="root-confirm">Switch</button>
+    </div>
+  </div>
+</div>
+
+<!-- Phase 18: save-conflict modal (mtime mismatch on PUT /api/file). Mirrors
+     #root-modal's overlay + inner-dialog structure. Shown by editManager.ts
+     when the server returns 409; behaviour wired in a later wave. -->
+<div id="conflict-modal" class="conflict-modal-overlay hidden">
+  <div class="conflict-modal">
+    <p id="conflict-message" class="conflict-modal-message">
+      This file has changed on disk since you started editing. Choose how to proceed.
+    </p>
+    <div class="conflict-modal-actions">
+      <button id="conflict-reload">Reload</button>
+      <button id="conflict-cancel">Cancel</button>
+      <button id="conflict-overwrite">Overwrite</button>
     </div>
   </div>
 </div>

@@ -1875,3 +1875,210 @@ html, body {
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* ── Phase 18: In-Place Editing ─────────────────────────────────── */
+/*
+ * Edit / Save / Cancel toolbar buttons live in #toolbar-action-cluster and
+ * reuse the app's existing dark-flat action-button family rather than any new
+ * visual language: Edit mirrors #present-btn (transparent bg + accent border),
+ * Save mirrors #root-confirm (accent fill = primary confirming action), and
+ * Cancel mirrors #root-cancel (neutral border = secondary). No `display` is
+ * set on these ID rules so the native `hidden` attribute on Save/Cancel keeps
+ * working — an ID rule setting `display` would override the UA [hidden] rule.
+ */
+
+#btn-edit,
+#btn-save,
+#btn-cancel {
+  border-radius: 4px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease-out, color 0.15s ease-out, filter 0.15s ease-out;
+}
+
+#btn-edit {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--text);
+}
+
+#btn-edit:hover {
+  background: rgba(90, 169, 230, 0.12);
+  color: var(--accent);
+}
+
+#btn-save {
+  background: var(--accent);
+  border: 1px solid transparent;
+  color: #0c1a24;
+  font-weight: 600;
+}
+
+#btn-save:hover {
+  filter: brightness(1.1);
+}
+
+#btn-cancel {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+#btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#btn-edit:focus-visible,
+#btn-save:focus-visible,
+#btn-cancel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Explicit guard for the native `hidden` attribute Save/Cancel ship with —
+   documents intent and is robust regardless of the flex context. */
+#btn-edit[hidden],
+#btn-save[hidden],
+#btn-cancel[hidden] {
+  display: none;
+}
+
+/* Generic disabled state — Edit greys out for ad-hoc / .html tabs; Save is
+   disabled while a write is in flight. */
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Visual indicator that #content is in edit mode. */
+#content.edit-mode {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+/* Dirty-tab indicator dot appended to the tab label. */
+.tab.is-dirty .tab-label::after {
+  content: ' •';
+  color: var(--accent);
+}
+
+/* CodeMirror raw-editor container — layout/sizing only. The theme colours are
+   applied in TypeScript via EditorView.theme() by a later wave. */
+.cm-editor-wrap {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.cm-editor {
+  flex: 1;
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+}
+
+/* ── Phase 18: Conflict Modal ───────────────────────────────────── */
+/*
+ * Mirrors #root-modal: a fixed full-screen overlay wrapping a centered dialog.
+ * The outer element carries id #conflict-modal (the overlay); the inner box is
+ * .conflict-modal (the dialog). Overwrite is the primary confirming action
+ * (accent fill, mirrors #root-confirm); Reload/Cancel are neutral bordered
+ * (mirror #root-cancel).
+ */
+
+.conflict-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+/* Per-element hidden rule — required because .conflict-modal-overlay sets
+   display: flex (same pattern as #root-modal.hidden). */
+#conflict-modal.hidden {
+  display: none;
+}
+
+.conflict-modal {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+  max-width: 480px;
+  width: 100%;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.conflict-modal-message {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  margin: 0;
+}
+
+/* Button row — mirrors .root-modal-actions. */
+.conflict-modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+#conflict-reload,
+#conflict-cancel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease-out;
+}
+
+#conflict-reload:hover,
+#conflict-cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#conflict-overwrite {
+  background: var(--accent);
+  border: 1px solid transparent;
+  color: #0c1a24;
+  border-radius: 4px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s ease-out;
+}
+
+#conflict-overwrite:hover {
+  filter: brightness(1.1);
+}
+
+#conflict-overwrite:focus-visible,
+#conflict-reload:focus-visible,
+#conflict-cancel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #btn-edit,
+  #btn-save,
+  #btn-cancel,
+  #conflict-overwrite,
+  #conflict-reload,
+  #conflict-cancel {
+    transition: none;
+  }
+}
