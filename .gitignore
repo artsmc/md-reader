@@ -1,4 +1,8 @@
 dist/
 .env
+node_modules/
 ai-service/node_modules/
+ai-service/logs/
 data/
+logs/
+server.log

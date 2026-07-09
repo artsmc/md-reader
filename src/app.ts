@@ -23,8 +23,10 @@ import { AdhocManager } from './adhocManager';
 import { EditManager } from './editManager';
 import { SuggestEditManager } from './suggestEdit';
 import { SuggestMenuManager } from './suggestMenu';
+import { TabContextMenuManager } from './tabContextMenu';
+import { ContextMenuManager } from './contextMenu';
 import { ThemeManager } from './themeManager';
-import { expandAncestors, animateHeightToggle } from './domHelpers';
+import { expandAncestors, animateHeightToggle, copyToClipboard } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
 interface TreeNode {
@@ -84,10 +86,6 @@ const rootInputEl = requireEl<HTMLInputElement>('root-input');
 const rootErrorEl = requireEl('root-error');
 const rootCancelEl = requireEl<HTMLButtonElement>('root-cancel');
 const rootConfirmEl = requireEl<HTMLButtonElement>('root-confirm');
-
-const copyPopoverBtn = requireEl('copy-popover-btn');
-const copyPopoverLabelEl = copyPopoverBtn.querySelector<HTMLElement>('.copy-popover-label');
-if (!copyPopoverLabelEl) throw new Error('app: .copy-popover-label not found');
 
 const dirPicker = new DirPickerManager(rootInputEl, requireEl('root-input-wrap'));
 const palette = new PaletteManager(document.body, (path) => {
@@ -257,26 +255,44 @@ const suggestEditManager = new SuggestEditManager({
   getFileContent: (p) => fileManager.getContent(p) ?? undefined,
 });
 
-// Phase 20: the suggest-btn click now opens an action menu (instead of firing
-// a request directly) - picking a preset or submitting custom text is what
-// actually calls trigger(), now carrying the chosen instruction.
+// The old two-button #copy-popover is gone: a settled text selection opens
+// the action menu directly, with Copy Markdown as its first row and the AI
+// rows (presets + custom instruction) shown only in rendered view with a
+// file open. Picking a preset or submitting custom text calls trigger().
 const suggestMenuManager = new SuggestMenuManager();
+
+// Right-click menu for tab-bar tabs (Close Tab / Close Other Tabs / Close
+// Tabs to the Left / Close Tabs to the Right) - separate from suggestMenuManager
+// above, which is the text-selection action menu.
+const tabContextMenu = new TabContextMenuManager();
+
+// Right-click menu for tree folder rows - just "Load Folder as Project" for
+// now, so a plain ContextMenuManager is used directly rather than a
+// dedicated wrapper module (compare tabContextMenu.ts, which has 4 actions).
+const folderContextMenu = new ContextMenuManager('folder-context-menu');
+
+// Right-click menu for markdown file rows in the tree (Rename / Copy
+// Relative Path / Copy Root Path) - not offered for .html tree entries.
+const fileContextMenu = new ContextMenuManager('file-context-menu');
 
 const copyPopover = new CopyPopoverManager(
   state,
+  { contentEl, scrollEl: mainEl },
   {
-    popoverEl: requireEl('copy-popover'),
-    buttonEl: copyPopoverBtn,
-    labelEl: copyPopoverLabelEl,
-    contentEl,
-    toolbarEl,
-    scrollEl: mainEl,
-    suggestBtnEl: requireEl('suggest-btn'),
-  },
-  (snippet, range, path) => {
-    suggestMenuManager.open(range, {
-      onSelect: (instruction, mode) => void suggestEditManager.trigger(snippet, range, path, instruction, mode),
-    });
+    onSelection: (markdown, range, path) => {
+      suggestMenuManager.open(range, {
+        showAiActions: path !== null && state.getState().viewMode === 'rendered',
+        onCopy: () => copyToClipboard(markdown),
+        onSelect: (instruction, mode) => {
+          if (path) void suggestEditManager.trigger(markdown, range, path, instruction, mode);
+        },
+      });
+    },
+    // A collapsed selection closes the menu - unless focus is inside it
+    // (typing in the custom-instruction input collapses the selection).
+    onSelectionCleared: () => {
+      if (!suggestMenuManager.hasFocus()) suggestMenuManager.close();
+    },
   },
 );
 
@@ -333,6 +349,14 @@ const ROOT_SWITCH_ERRORS: Record<string, string> = {
   invalid_path: 'Please enter a valid directory path.',
   not_found: 'Directory not found.',
   not_a_directory: 'Path is not a directory.',
+};
+
+const RENAME_ERRORS: Record<string, string> = {
+  invalid_path: 'That file could not be found.',
+  invalid_name: 'Please enter a valid .md filename.',
+  not_found: 'That file could not be found.',
+  already_exists: 'A file with that name already exists.',
+  rename_failed: 'Could not rename the file.',
 };
 
 /**
@@ -451,6 +475,64 @@ async function handleRootConfirm(): Promise<void> {
   }
 }
 
+/**
+ * Switches root to a tree folder via performRootSwitch(), for the folder
+ * context menu's "Load Folder as Project" item. 'cancelled' (user declined
+ * the unsaved-changes prompt) is a deliberate no-op; any other failure gets
+ * an alert since there's no modal open here to show ROOT_SWITCH_ERRORS in.
+ */
+async function loadFolderAsProject(absPath: string): Promise<void> {
+  const result = await performRootSwitch(absPath);
+  if (!result.ok && result.error !== 'cancelled') {
+    alert(ROOT_SWITCH_ERRORS[result.error] ?? 'Could not switch to that directory.');
+  }
+}
+
+/**
+ * Renames a tree .md file in place (same directory) via the file context
+ * menu's "Rename" item. Warns before renaming an unsaved edit, since the
+ * rename only touches the on-disk filename - it doesn't save pending edits
+ * first. If the file was open, closes its old-path tab and reopens the
+ * renamed path so the user keeps working on the same file without a stale
+ * tab left behind; otherwise just refreshes the tree.
+ */
+async function renameFile(oldPath: string, currentName: string): Promise<void> {
+  if (editManager.isDirty(oldPath) && !confirm('This file has unsaved changes that will not be saved. Rename anyway?')) {
+    return;
+  }
+
+  const input = prompt('Rename to:', currentName);
+  if (input === null) return; // cancelled
+  const newName = input.trim();
+  if (!newName || newName === currentName) return;
+
+  try {
+    const res = await fetch('/api/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: oldPath, newName }),
+    });
+    const data = (await res.json()) as { path?: string; error?: string };
+    if (!res.ok || !data.path) {
+      alert(RENAME_ERRORS[data.error ?? ''] ?? 'Could not rename the file.');
+      return;
+    }
+
+    const { openTabs } = state.getState();
+    const wasOpen = openTabs.includes(oldPath);
+    if (wasOpen) {
+      if (editManager.isEditMode() && state.getState().currentPath === oldPath) {
+        await editManager.exitEditMode({ discard: true });
+      }
+      closeTab(oldPath);
+    }
+    await loadTree();
+    if (wasOpen) await openFile(data.path);
+  } catch {
+    alert('Could not reach server.');
+  }
+}
+
 // --- Tree rendering & folder visibility -------------------------------------------------
 
 function renderTree(nodes: TreeNode[], container: HTMLElement): void {
@@ -481,6 +563,16 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
         persistState();
       });
 
+      label.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const root = lastTreeJson?.root;
+        if (!root) return;
+        const absPath = `${root}/${node.path}`;
+        folderContextMenu.open(e.clientX, e.clientY, [
+          { label: 'Load Folder as Project', onClick: () => void loadFolderAsProject(absPath) },
+        ]);
+      });
+
       wrap.appendChild(label);
       wrap.appendChild(childrenWrap);
       list.appendChild(wrap);
@@ -494,6 +586,19 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
       label.textContent = icon + ' ' + node.name;
       label.dataset.path = node.path;
       label.addEventListener('click', () => void openFile(node.path));
+
+      if (node.fileType === 'md') {
+        label.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          const root = lastTreeJson?.root;
+          if (!root) return;
+          fileContextMenu.open(e.clientX, e.clientY, [
+            { label: 'Rename', onClick: () => void renameFile(node.path, node.name) },
+            { label: 'Copy Relative Path', onClick: () => void copyToClipboard(node.path) },
+            { label: 'Copy Root Path', onClick: () => void copyToClipboard(`${root}/${node.path}`) },
+          ]);
+        });
+      }
 
       wrap.appendChild(label);
       list.appendChild(wrap);
@@ -676,13 +781,26 @@ function renderTabs(): void {
   }
   tabbarEl.classList.remove('hidden');
 
-  for (const path of openTabs) {
+  openTabs.forEach((path, index) => {
     const tab = document.createElement('div');
     // dirtyPaths is checked here (not just toggled ad-hoc by editManager's
     // markDirty/clearDirty) so the indicator survives a renderTabs() rebuild
     // that happens to fire mid-edit.
     tab.className = 'tab' + (path === currentPath ? ' active' : '') + (dirtyPaths.has(path) ? ' is-dirty' : '');
     tab.title = path;
+
+    tab.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      tabContextMenu.open(e.clientX, e.clientY, {
+        onCloseTab: () => void closeTabs([path]),
+        onCloseOthers: () => void closeTabs(openTabs.filter((_, i) => i !== index)),
+        onCloseLeft: () => void closeTabs(openTabs.slice(0, index)),
+        onCloseRight: () => void closeTabs(openTabs.slice(index + 1)),
+        disableOthers: openTabs.length <= 1,
+        disableLeft: index === 0,
+        disableRight: index === openTabs.length - 1,
+      });
+    });
 
     const label = document.createElement('span');
     label.className = 'tab-label';
@@ -716,7 +834,23 @@ function renderTabs(): void {
     tab.appendChild(closeBtn);
     tab.addEventListener('click', () => void openFile(path));
     tabbarEl.appendChild(tab);
+  });
+}
+
+/**
+ * Closes a batch of tabs (used by the tab-bar context menu's Close Other/Left/
+ * Right actions). One combined confirm covers the whole batch rather than
+ * prompting per-tab; exits edit mode first if the active tab is among them -
+ * mirrors the single-tab close button's guards in renderTabs() above.
+ */
+async function closeTabs(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const { dirtyPaths, currentPath } = state.getState();
+  if (paths.some((p) => dirtyPaths.has(p)) && !confirm('Discard unsaved changes?')) return;
+  if (currentPath && paths.includes(currentPath) && editManager.isEditMode()) {
+    await editManager.exitEditMode({ discard: true });
   }
+  for (const p of paths) closeTab(p);
 }
 
 function closeTab(path: string): void {
@@ -857,7 +991,7 @@ async function renderActiveFile(): Promise<void> {
   const { currentPath, currentRaw, viewMode } = state.getState();
   placeholderEl.style.display = 'none';
   contentEl.style.display = 'block';
-  copyPopover.hide();
+  suggestMenuManager.close();
   updatePresentButtonVisibility();
   editManager.syncEditButtonState(currentPath);
 
@@ -1393,6 +1527,20 @@ document.addEventListener('keydown', (e) => {
     // every other case is unchanged from before this feature.
     if (presentationActive) {
       exitPresentation();
+    } else if (tabContextMenu.isOpen()) {
+      // Transient right-click popup, same rank as suggestMenuManager below -
+      // checked first here only because it's the newer addition; the two
+      // never coexist (one opens from the tab bar, the other from a text
+      // selection inside #content).
+      tabContextMenu.close();
+    } else if (folderContextMenu.isOpen()) {
+      // Same rank as tabContextMenu above - the two right-click popups never
+      // coexist (one opens from the tab bar, the other from the tree).
+      folderContextMenu.close();
+    } else if (fileContextMenu.isOpen()) {
+      // Same rank as folderContextMenu above - a tree row is either a file
+      // or a folder, never both, so these two never coexist either.
+      fileContextMenu.close();
     } else if (suggestMenuManager.isOpen()) {
       // Phase 20: the action menu opens BEFORE the result panel in the normal
       // flow (pick an action -> menu closes -> result panel opens), so it's
@@ -1402,8 +1550,8 @@ document.addEventListener('keydown', (e) => {
       // Phase 19: a transient, explicitly-triggered overlay - same rank as
       // palette below (both close before anything else), checked first here
       // only because it's the newer addition; the two never coexist in
-      // practice since the suggest button lives inside the copy-popover,
-      // not the palette.
+      // practice since the suggest flow starts from the selection action
+      // menu, not the palette.
       suggestEditManager.closePanel();
     } else if (palette.isOpen()) {
       palette.close();
@@ -1531,6 +1679,17 @@ async function rehydrateAdhocTabs(): Promise<void> {
 
 async function init(): Promise<void> {
   dirPicker.init();
+
+  // Enter submits the root switch, unless dirPicker already consumed the
+  // keypress to accept a highlighted dropdown suggestion (it calls
+  // preventDefault() in that case). Listener is attached after dirPicker's
+  // own keydown listener so this check runs second.
+  rootInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.defaultPrevented) {
+      void handleRootConfirm();
+    }
+  });
+
   palette.init();
   chat.init();
   editManager.init();

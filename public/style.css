@@ -3,7 +3,7 @@
   --surface-0:       #1e1f22;   /* app background */
   --surface-1:       #26282b;   /* panel / sidebar */
   --surface-2:       #2e3035;   /* input / button surface */
-  --surface-3:       #33363c;   /* elevated: dropdowns, copy-popover hover */
+  --surface-3:       #33363c;   /* elevated: dropdowns, hover surfaces */
   --surface-code:    #16171a;   /* code blocks */
   --surface-diagram: #16171a;   /* diagram containers — always dark in BOTH themes:
                                    mermaid/d2/graphviz SVGs render with dark themes
@@ -709,43 +709,6 @@ html, body {
 #lightbox-canvas svg[data-bm] {
   background: var(--surface-0);
   border-radius: var(--radius-md);
-}
-
-#copy-popover {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 1100;
-  border-radius: 6px;
-  box-shadow: var(--shadow-md);
-}
-
-#copy-popover.hidden {
-  display: none;
-}
-
-#copy-popover-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--bg-panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-#copy-popover-btn:hover {
-  background: var(--surface-3);
-  border-color: var(--accent);
-}
-
-#copy-popover-btn.copied {
-  color: var(--success);
-  border-color: var(--success);
 }
 
 /* ── Root Switcher Button ──────────────────────────────────────── */
@@ -2211,47 +2174,19 @@ button:disabled {
 
 /* ── Phase 19: AI Suggest Edit ──────────────────────────────────── */
 /*
- * "Suggest edit" button lives inside #copy-popover next to Copy Markdown,
- * and a fixed-position preview panel (SuggestEditManager, src/suggestEdit.ts)
+ * A fixed-position preview panel (SuggestEditManager, src/suggestEdit.ts)
  * overlays the UI to show the AI rewrite. Class-name contract is fixed by
- * specs/phase-19/TR.md §3.6: .suggest-btn / .suggest-panel / .suggest-result /
- * .suggest-actions / .suggest-loading / .is-loading. Uses only :root custom
- * properties plus values already established elsewhere in this file
- * (#0c1a24 on-accent text; rgba(90,169,230,0.12) accent tint from #present-btn;
+ * specs/phase-19/TR.md §3.6: .suggest-panel / .suggest-result /
+ * .suggest-actions / .suggest-loading / .is-loading. (The old .suggest-btn
+ * trigger inside #copy-popover is gone — the flow now starts from the
+ * merged .suggest-menu below.) Uses only :root custom properties plus values
+ * already established elsewhere in this file (#0c1a24 on-accent text;
+ * rgba(90,169,230,0.12) accent tint from #present-btn;
  * rgba(255,255,255,0.08/0.12) hover surfaces).
  */
 
-/* Popover button — mirrors .view-toggle button (font/padding/radius) with an
-   accent hover. Sets an explicit display, so it needs its own [hidden] rule:
-   copyPopover.ts toggles the native `hidden` attribute per view mode, and this
-   codebase has no generic .hidden utility (see #btn-save[hidden], etc.). */
-.suggest-btn {
-  display: inline-block;
-  background: transparent;
-  border: none;
-  color: var(--text-dim);
-  padding: 4px 14px;
-  font-size: 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  /* Phase 20: keep the longer "✦ AI edits ▾" label on one line inside the
-     compact #copy-popover flex row (mirrors #copy-popover-btn's nowrap). */
-  white-space: nowrap;
-}
-
-.suggest-btn:hover {
-  background: var(--accent-10);
-  color: var(--accent);
-}
-
-.suggest-btn[hidden] {
-  display: none;
-}
-
 /* Preview panel — fixed, centered like #root-modal's dialog (not cursor-
-   following, per FRD US-02). z-index above #copy-popover (1100) since the
-   popover may still be positioned nearby when the panel opens. Shadow depth
-   matches #root-modal-inner. */
+   following, per FRD US-02). Shadow depth matches #root-modal-inner. */
 .suggest-panel {
   position: fixed;
   top: 50%;
@@ -2392,17 +2327,19 @@ button:disabled {
   display: none;
 }
 
-/* ── Phase 20: AI Action Menu ───────────────────────────────────── */
+/* ── Phase 20: Selection Action Menu ────────────────────────────── */
 /*
  * A small fixed-position action menu (SuggestMenuManager, src/suggestMenu.ts)
- * anchored to the current selection. It offers preset edit instructions
- * (Rewrite, Shorter, tone changes, …) plus a free-text custom-instruction row,
- * then hands the chosen instruction to the Phase 19 SuggestEditManager.
- * Class-name contract fixed by specs/phase-20/TR.md §8. Uses only :root custom
- * properties plus values already established in this file: the accent tint
- * rgba(90,169,230,0.12) from .suggest-btn/#present-btn hover, the dropdown
- * shadow depth from #root-dir-dropdown, the section-label treatment from
- * .dir-suggestion-group, and the input treatment from #chat-input.
+ * anchored to the current selection — the single surface for everything you
+ * can do with selected text: Copy Markdown (merged in from the old
+ * #copy-popover) plus preset edit instructions (Rewrite, Shorter, tone
+ * changes, …) and a free-text custom-instruction row, which hand the chosen
+ * instruction to the Phase 19 SuggestEditManager. Class-name contract fixed
+ * by specs/phase-20/TR.md §8. Uses only :root custom properties plus values
+ * already established in this file: the accent tint rgba(90,169,230,0.12)
+ * from #present-btn hover, the dropdown shadow depth from #root-dir-dropdown,
+ * the section-label treatment from .dir-suggestion-group, and the input
+ * treatment from #chat-input.
  */
 
 /* Floating menu — z-index above .suggest-panel (1200) since a trigger may open
@@ -2447,6 +2384,33 @@ button:disabled {
 .suggest-menu-item:hover {
   background: var(--accent-10);
   color: var(--accent);
+}
+
+/* Disabled state - used by the tab-bar context menu (Close Other/Left/Right
+   when there's nothing on that side to close). */
+.suggest-menu-item:disabled {
+  color: var(--text-dim);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.suggest-menu-item:disabled:hover {
+  background: transparent;
+  color: var(--text-dim);
+}
+
+/* Copy Markdown row — the only icon-bearing item (clipboard SVG inherits
+   currentColor); success state mirrors the old #copy-popover-btn.copied. */
+.suggest-menu-copy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.suggest-menu-copy.copied,
+.suggest-menu-copy.copied:hover {
+  color: var(--success);
+  background: transparent;
 }
 
 /* Section label — mirrors .dir-suggestion-group exactly (10px, --text-dim,

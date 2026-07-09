@@ -275,6 +275,49 @@ app.put('/api/file', (req, res) => {
   });
 });
 
+app.post('/api/rename', (req, res) => {
+  const { path: rel, newName } = req.body || {};
+  if (typeof rel !== 'string' || !rel.toLowerCase().endsWith('.md')) {
+    return res.status(400).json({ error: 'invalid_path' });
+  }
+  const abs = resolveSafe(rel);
+  if (!abs) return res.status(400).json({ error: 'invalid_path' });
+
+  if (typeof newName !== 'string' || !newName.trim()) {
+    return res.status(400).json({ error: 'invalid_name' });
+  }
+  const trimmedName = newName.trim();
+  // Rename stays within the same directory - no '/' or '\' (no moving via this
+  // route), no '.'/'..' segments, and the .md extension is mandatory.
+  if (
+    trimmedName.includes('/') ||
+    trimmedName.includes('\\') ||
+    trimmedName === '.' ||
+    trimmedName === '..' ||
+    !trimmedName.toLowerCase().endsWith('.md')
+  ) {
+    return res.status(400).json({ error: 'invalid_name' });
+  }
+
+  if (!fs.existsSync(abs)) return res.status(404).json({ error: 'not_found' });
+
+  const newAbs = path.join(path.dirname(abs), trimmedName);
+  const newRel = path.relative(ROOT_DIR, newAbs);
+  // Re-validate the computed destination through resolveSafe too, same as
+  // every other route that touches the filesystem — belt-and-suspenders
+  // even though same-directory + no '..' segments already can't escape ROOT_DIR.
+  if (!resolveSafe(newRel)) return res.status(400).json({ error: 'invalid_name' });
+  if (fs.existsSync(newAbs)) return res.status(409).json({ error: 'already_exists' });
+
+  try {
+    fs.renameSync(abs, newAbs);
+  } catch {
+    return res.status(500).json({ error: 'rename_failed' });
+  }
+  logEvent('file_rename', ROOT_DIR, { from: rel, to: newRel });
+  res.json({ path: newRel });
+});
+
 function collectMdFiles(dirAbs, out) {
   let entries;
   try {

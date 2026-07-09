@@ -165,11 +165,30 @@
   existing Phase 19/20 pipeline. Custom free-text instructions stay in
   replace mode (no v1 UI for requesting continue-mode via custom text).
 
+## In Progress (uncommitted, not yet verified)
+- Right-click context menus (`contextMenu.ts` generic manager): tab bar
+  (Close Tab/Others/Left/Right via `tabContextMenu.ts`), sidebar tree
+  folders ("Load Folder as Project"), sidebar tree `.md` files
+  (Rename/Copy Relative Path/Copy Root Path)
+- New `POST /api/rename` endpoint (same-directory rename only, `.md`
+  extension mandatory, `resolveSafe()`-validated, 409 on collision);
+  renaming an open tab closes the old path and reopens the new one
+- Old two-button `#copy-popover` removed entirely — folded into
+  `suggestMenu.ts`'s action menu as a "Copy Markdown" first row
+  (`copyPopover.ts` now selection-tracking only); presets extracted to a
+  new `suggestPresets.ts`
+- Enter-to-submit on the root-picker input; `sw.js` cache bumped to `v6`
+- **Still needed before this counts as done:** a spec, a commit, a live
+  browser verification pass, and a `CLAUDE.md` module-graph/endpoint-table
+  update. See `activeContext.md`'s Current Focus/Recent Changes for full
+  detail.
+
 ## What's Left to Build
-No named follow-up work is currently queued. A further ask-your-docs
-retrieval latency improvement (batching multiple file reads per tool call)
-may be mid-flight from a concurrent session — see `specs/phase-15/` before
-assuming it's done or picking it up.
+Aside from finishing the in-progress work above, no other follow-up work
+is currently queued. A further ask-your-docs retrieval latency improvement
+(batching multiple file reads per tool call) may be mid-flight from a
+concurrent session — see `specs/phase-15/` before assuming it's done or
+picking it up.
 
 ## Current Status
 Core browsing, search, diagrams, AI docs Q&A with history, activity
@@ -177,7 +196,9 @@ logging, ad-hoc file open, the backlinks panel, in-place editing, the AI
 action menu (suggest-edit with presets, custom instructions, and continue
 writing), and the UI modernization pass (design tokens + light/dark/system
 theme toggle) are all shipped and interactively verified. See
-`activeContext.md`'s Current Focus for the latest state.
+`activeContext.md`'s Current Focus for the latest state. Context menus and
+file rename (above) are additionally implemented in the working tree but
+not yet committed or verified.
 
 ## Known Issues
 None open. Every bug found across this repo's history was found and fixed

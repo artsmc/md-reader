@@ -19,10 +19,27 @@ both saving through a new mtime-conflict-checked `PUT /api/file`), an
 rewrite/grammar/tone actions plus a free-text custom instruction, sharing
 the same `ai-service/` agent infrastructure as the chat panel), and a
 **UI modernization pass** (design-token system, light theme, reading
-typography for rendered markdown). See `CLAUDE.md` at the repo root for
-the module graph, endpoint table, and localStorage key ownership — check
-its own freshness before trusting it fully, since it has previously
-fallen behind the code for multiple phases at a stretch.
+typography for rendered markdown), and **Continue writing** in the AI
+action menu. See `CLAUDE.md` at the repo root for the module graph,
+endpoint table, and localStorage key ownership — check its own freshness
+before trusting it fully, since it has previously fallen behind the code
+for multiple phases at a stretch.
+
+**Uncommitted work in progress on top of Phase 22** (no phase number
+assigned, no spec written): right-click context menus for the tab bar
+(Close Tab/Others/Left/Right) and the sidebar tree (folders get "Load
+Folder as Project"; `.md` files get Rename/Copy Relative Path/Copy Root
+Path), a new `POST /api/rename` endpoint, and a refactor that removes the
+old two-button `#copy-popover` entirely — `copyPopover.ts` now only tracks
+selections and hands them to `app.ts`, which opens `suggestMenu.ts`'s
+merged action menu (Copy Markdown as row 1, AI rows only in rendered view
+with a file open). New modules: `contextMenu.ts` (generic, reusable),
+`tabContextMenu.ts`, `suggestPresets.ts` (presets extracted out of
+`suggestMenu.ts`). Also in this diff: Enter-to-submit in the root-picker
+input, `sw.js` cache bump to `v6`. See Recent Changes below for detail —
+**this has not been committed, spec'd, or live-verified yet**; treat
+`CLAUDE.md`'s module graph and endpoint table as stale for these new
+files/routes until that catches up too.
 
 **Quick-open is markdown-only by design** (`GET /api/all-files` reuses
 `collectMdFiles`, same as content search) — do not expect `.ts`/other
@@ -779,12 +796,69 @@ quality, but it does exercise the actual code path Accept/Reject runs
 against, which is what matters for catching DOM-mutation bugs like the one
 above.**
 
+**Context menus + file rename (in progress, uncommitted — no phase number
+assigned).** Adds three right-click menus via a new generic
+`ContextMenuManager` (`contextMenu.ts`): the tab bar gets Close Tab/Close
+Others/Close Left/Close Right (`tabContextMenu.ts`, wired per-tab in
+`renderTabs()`'s `contextmenu` listener, with a batched `closeTabs()`
+helper covering the multi-tab cases with one combined unsaved-changes
+`confirm()` rather than per-tab prompts); sidebar tree folders get "Load
+Folder as Project" (calls the existing `performRootSwitch()` with the
+folder's absolute path); sidebar tree `.md` files (not `.html`) get
+Rename/Copy Relative Path/Copy Root Path. Rename hits a new
+`POST /api/rename` in `server.js` — same-directory only (rejects `/`, `\`,
+`.`, `..` in the new name, mandatory `.md` extension), re-validates the
+computed destination through `resolveSafe()` even though same-dir + no
+`..` already can't escape `ROOT_DIR` (belt-and-suspenders, matching every
+other filesystem route's convention), 409s on a name collision. If the
+renamed file was open in a tab, the frontend closes the old-path tab and
+reopens the new path so the user keeps working on the same content
+without a stale tab left behind.
+
+Separately, the old two-button `#copy-popover` (`index.html`, 8 lines
+removed) is gone entirely: `copyPopover.ts` was cut from 158 lines to
+selection-tracking only (captures markdown + a cloned `Range` + the file
+path, no DOM of its own), and `suggestMenu.ts` grew a `showAiActions` flag
+and an `onCopy` callback so a plain text selection opens the merged action
+menu directly with "Copy Markdown" as row 1 — AI preset/custom-instruction
+rows only render when `showAiActions` is true (rendered view + a file
+open). Presets themselves were extracted out of `suggestMenu.ts` into a
+new `suggestPresets.ts`. All three new right-click menus were added to the
+existing Escape-priority chain in `app.ts` (same rank as
+`suggestMenuManager`/`suggestEditManager`, checked first only because
+they're the newest additions — they never coexist with each other since
+each opens from a different, mutually-exclusive surface: tab bar vs. tree
+folder row vs. tree file row). Also bundled into this same uncommitted
+diff: Enter now submits the root-picker input (unless `dirPicker`'s own
+keydown handler already consumed it to accept a highlighted autocomplete
+suggestion — the new listener is attached after `dirPicker`'s so it runs
+second), and `sw.js`'s `CACHE_VERSION` bumped `v5` → `v6`.
+
+**Not yet done for this work:** no spec written, not committed, not
+interactively verified (no browser pass, no screenshots), and
+`CLAUDE.md`'s module graph / endpoint table have not been updated for the
+three new files or the new route.
+
 ## Next Steps
-No named follow-up work is currently queued for md-reader. A further
-ask-your-docs retrieval latency improvement (batching multiple file reads
-into one tool call) may still be in flight from a concurrent session —
-check `specs/phase-15/` and `git log` before assuming it's finished, or
-picking it up yourself.
+The context-menus + file-rename work described in Current Focus above is
+sitting uncommitted in the working tree and needs, in order: (1) live
+verification (right-click each of the 3 menus, rename a file that's
+currently open in a tab, confirm the Escape-priority chain additions don't
+regress existing overlays), (2) a `CLAUDE.md` update to add `contextMenu.ts`
+`/`  `tabContextMenu.ts` / `suggestPresets.ts` to the module graph and
+`POST /api/rename` to the endpoint table, (3) a commit. No spec exists for
+it — write one first if the next session wants FRD-level traceability,
+otherwise commit directly per this repo's established "small tightly-
+sequenced change, executed directly" pattern (see Phase 22).
+
+Separately, a further ask-your-docs retrieval latency improvement
+(batching multiple file reads into one tool call) may still be in flight
+from a concurrent session — check `specs/phase-15/` and `git log` before
+assuming it's finished, or picking it up yourself. Note `specs/phase-14/`,
+`specs/phase-15/FRD.md`+`TR.md`, and `specs/phase-16/FRD.md`+`TR.md` are
+all untracked on disk (never `git add`ed) despite describing already-
+shipped or in-flight features — worth committing them at some point so
+spec history doesn't live only in an uncommitted local checkout.
 
 ## Blockers
 None currently.
