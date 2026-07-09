@@ -549,13 +549,73 @@ Phase 9's CSS — worth an explicit `git log --oneline --all | grep -i
 <feature>` check any time memory-bank claims a feature is "done" but you're
 about to touch the same files.
 
+**Phase 18 (done): In-place editing.** WYSIWYG (contenteditable + turndown,
+zero new deps) and raw-mode (CodeMirror 6, lazy-loaded) editing for
+tree-based `.md` files, `PUT /api/file` with mtime-based conflict
+detection, and navigation guards. See `progress.md` for the full capability
+description. Split into `src/editManager.ts` (orchestration, ~230 lines —
+documented in its own header as a deliberate SRP exception, see below),
+`src/editorRaw.ts` (CodeMirror mount/destroy, no `src/` imports), and
+`src/editWysiwyg.ts` (contenteditable DOM manipulation, no `src/` imports).
+
+**Executed via 4 parallel Wave-1 agents on strictly disjoint files** (backend/
+state+fileManager/CodeMirror-install/UI-scaffold — deliberately NOT the
+task-list's own suggested parallelization, which had two streams both
+writing `editManager.ts`), then a single Wave-2 agent for `editManager.ts`
+itself (one file, one owner, by design), then app.ts wiring done directly
+rather than delegated. **Three of the ~8 agents across Phases 17-18
+produced no committed output despite going idle** (one repeatedly ran `git
+reset`, discussed above; two others — a trivial `npm install` and a
+well-specified state/CSS task — simply stalled with zero progress after
+being claimed, no error reported). All three were caught by checking actual
+file/git state against task-board status rather than trusting "idle" as a
+proxy for "done," and finished directly rather than re-spawned. **Task-board
+status and an agent's own idle/completion signal are not reliable
+completion evidence in this environment — verify the actual artifact
+(file exists, diff matches expectation, commit landed) before trusting
+either.**
+
+**One real design bug caught before it shipped, by re-reading my own
+first draft before running any checks:** the "Reload" conflict-resolution
+path called `requestReload()` (a full re-fetch + re-render of `#content`)
+and THEN called the normal `exitEditMode()` DOM-cleanup path — which for
+raw mode would append a second, duplicate `<pre class="raw-view">` on top
+of the one the fresh render had already created. Fixed by splitting
+`exitEditMode()`'s DOM cleanup from its state-flag reset (`_resetEditState()`),
+so the Reload path can reset flags only, skipping DOM manipulation entirely
+since the content was already fully replaced. Confirmed live via
+`agent-browser`: exactly one `.raw-view` element after a Reload, not two.
+
+**Manual browser verification covered:** WYSIWYG edit+save (including a
+Mermaid fence surviving the turndown round-trip), raw-mode edit+save via
+Ctrl+S, all three conflict resolutions (Cancel/Overwrite/Reload — Reload
+specifically re-checked for the duplicate-`<pre>` bug above), path
+traversal + non-`.md` rejection on the new write endpoint, Edit button
+disabled for HTML files, and both directions of the tab-navigation dirty
+guard (dismiss keeps you on the dirty file; accept discards and navigates).
+**Hit the same "stale ref after a `.hidden` toggle" trap `agent-browser`'s
+own snapshot system allows** — clicking a ref captured before entering
+edit mode silently no-ops (the button it now points at is hidden and its
+handler's own guard clause returns early) rather than erroring, which
+looked identical to "the conflict modal isn't showing" until re-snapshotting
+immediately before every click resolved it. **Also hit real environment
+contamination mid-test:** another concurrent session called `POST
+/api/root` on the shared dev-server process while a browser-based test was
+in flight, silently redirecting every subsequent `GET`/`PUT /api/file` call
+to a different root and producing confusing 404s that looked like a
+conflict-detection bug until `GET /api/root` revealed the root had
+changed — the third occurrence this session of shared-server-process
+contamination (Phase 10 tab-sharing, the Phase 17 git-reset, and now this),
+worth checking `GET /api/root` early in any test session that spans more
+than a few seconds.
+
 ## Next Steps
-In-place editing (Phase 18) spec is written; an AI-assisted right-click
-"suggest edit" feature (Phase 19) is planned to follow it, gated on Phase 18's
-editor surface existing. A further ask-your-docs retrieval latency
-improvement (batching multiple file reads into one tool call) may still be
-in flight from a concurrent session — check `specs/phase-15/` and `git log`
-before assuming it's finished, or picking it up yourself.
+An AI-assisted right-click "suggest edit" feature (Phase 19) is planned
+next, gated on Phase 18's editor surface (now shipped). A further
+ask-your-docs retrieval latency improvement (batching multiple file reads
+into one tool call) may still be in flight from a concurrent session —
+check `specs/phase-15/` and `git log` before assuming it's finished, or
+picking it up yourself.
 
 ## Blockers
 None currently.

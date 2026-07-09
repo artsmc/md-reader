@@ -79,19 +79,42 @@
   new npm dependencies, single-root scoped for v1. Frontend guards against
   stale responses on fast tab/root switching via the same generation-counter
   pattern already proven in `chatManager.ts`/`dirPicker.ts`.
+- In-place editing (Phase 18): tree-based `.md` files can now be edited
+  directly, in both view modes. Visual view is WYSIWYG — the rendered
+  `#content` becomes `contenteditable`, with diagram/code/image nodes
+  islanded (`contentEditable="false"`) so they can't be corrupted; Save runs
+  the existing `turndownService` round-trip, needing **zero new npm
+  dependencies** since the markdown⇄HTML pipeline already existed for
+  copy-as-markdown. Raw view gets a real CodeMirror 6 source editor
+  (`@codemirror/*`, lazy-loaded only on first entry to raw edit mode — a
+  separate ~571KB chunk, confirmed via build output never touching
+  `app.bundle.js`), themed to the app's existing CSS custom properties, with
+  Ctrl/Cmd+S wired to save. `PUT /api/file` (new — the first write endpoint
+  this tool has ever had) checks the file's on-disk mtime against what the
+  client last loaded and returns `409` on a mismatch, surfacing an
+  Overwrite/Reload/Cancel dialog instead of silently clobbering a concurrent
+  edit — a direct response to this repo's own documented history of
+  concurrent-session lost-write collisions. Navigation guards (tab close,
+  tree/palette/in-doc-link navigation, root switch) all prompt before
+  discarding unsaved edits, funneled through the few existing central
+  functions (`openFile()`, `performRootSwitch()`) rather than wrapped at
+  every call site. Editing is scoped to tree-based `.md` files only —
+  ad-hoc files (separate SQLite persistence, no filesystem path) and
+  `.html`/`.htm` files (iframe-rendered, not markdown) are explicitly out of
+  scope, with the Edit button disabled and tooltipped for both.
 
 ## What's Left to Build
-In-place editing (Phase 18, spec written) and an AI-assisted right-click
-"suggest edit" feature (Phase 19, planned) are the next two phases queued up.
-A further ask-your-docs retrieval latency improvement (batching multiple
+An AI-assisted right-click "suggest edit" feature (Phase 19, planned,
+depends on Phase 18's editor surface) is the next phase queued up. A
+further ask-your-docs retrieval latency improvement (batching multiple
 file reads per tool call) may be mid-flight from a concurrent session — see
 `specs/phase-15/` before assuming it's done or picking it up.
 
 ## Current Status
 Core browsing, search, diagrams, AI docs Q&A with history, activity
-logging, ad-hoc file open, and the backlinks panel are all shipped and
-interactively verified. See `activeContext.md`'s Current Focus for the
-latest state.
+logging, ad-hoc file open, the backlinks panel, and in-place editing are
+all shipped and interactively verified. See `activeContext.md`'s Current
+Focus for the latest state.
 
 ## Known Issues
 None open. Every bug found across this repo's history was found and fixed
