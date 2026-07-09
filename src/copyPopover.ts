@@ -29,6 +29,8 @@ export interface CopyPopoverElements {
   contentEl: HTMLElement;
   toolbarEl: HTMLElement;
   scrollEl: HTMLElement;
+  /** Phase 19: optional "Suggest edit" button rendered alongside Copy Markdown. */
+  suggestBtnEl?: HTMLElement;
 }
 
 /** Tracks text selection inside #content and offers a "Copy Markdown" popover. */
@@ -38,6 +40,10 @@ export class CopyPopoverManager {
   constructor(
     private readonly state: StateManager,
     private readonly els: CopyPopoverElements,
+    // Phase 19: injected by app.ts, mirrors the callback-injection pattern already
+    // used by PaletteManager/BacklinksManager - copyPopover.ts stays decoupled from
+    // suggestEdit.ts/editManager.ts rather than importing either directly.
+    private readonly onSuggestEdit?: (snippet: string, range: Range, path: string) => void,
   ) {}
 
   /** Wires selectionchange/contextmenu/scroll/click-away/Escape listeners. Call once during app init. */
@@ -65,6 +71,22 @@ export class CopyPopoverManager {
     this.els.popoverEl.addEventListener('mousedown', (e) => e.preventDefault());
     this.els.buttonEl.addEventListener('click', () => void this.handleCopyClick());
 
+    // Phase 19: "Suggest edit" - captures the live selection as markdown + a
+    // cloned Range (survives the selection collapsing once the popover is
+    // hidden below) and hands both to app.ts's injected callback.
+    const onSuggestEdit = this.onSuggestEdit;
+    if (this.els.suggestBtnEl && onSuggestEdit) {
+      this.els.suggestBtnEl.addEventListener('click', () => {
+        const { viewMode, currentPath } = this.state.getState();
+        const markdown = getSelectionAsMarkdown(this.els.contentEl, viewMode);
+        const sel = window.getSelection();
+        if (!markdown || !sel || sel.rangeCount === 0 || !currentPath) return;
+        const range = sel.getRangeAt(0).cloneRange();
+        onSuggestEdit(markdown, range, currentPath);
+        this.hide();
+      });
+    }
+
     this.els.scrollEl.addEventListener('scroll', () => this.hide(), { passive: true });
     document.addEventListener('mousedown', (e) => {
       if (e.target instanceof Node && this.els.popoverEl.contains(e.target)) return;
@@ -82,6 +104,12 @@ export class CopyPopoverManager {
   private resetLabel(): void {
     this.els.buttonEl.classList.remove('copied');
     this.els.labelEl.textContent = 'Copy Markdown';
+    // Phase 19: "Suggest edit" only makes sense against the rendered DOM
+    // (applyAccept() inserts into a live Range in #content) - hidden, not
+    // just disabled, in raw view (FRD US-01).
+    if (this.els.suggestBtnEl) {
+      this.els.suggestBtnEl.hidden = this.state.getState().viewMode !== 'rendered';
+    }
   }
 
   /** Positions the popover, clamped to the viewport, above (x,y) or below it. */
