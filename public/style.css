@@ -1,13 +1,104 @@
 :root {
-  --bg: #1e1f22;
-  --bg-panel: #26282b;
-  --border: #383a3e;
-  --text: #d8dadd;
-  --text-dim: #8a8d91;
-  --accent: #5aa9e6;
+  /* Surfaces */
+  --surface-0:       #1e1f22;   /* app background */
+  --surface-1:       #26282b;   /* panel / sidebar */
+  --surface-2:       #2e3035;   /* input / button surface */
+  --surface-3:       #33363c;   /* elevated: dropdowns, copy-popover hover */
+  --surface-code:    #16171a;   /* code blocks / diagram containers */
+  --surface-1-alpha: rgba(38, 40, 43, 0.85); /* toolbar/tabbar backdrop */
+
+  /* Interaction surfaces (replaces all inline rgba(255,255,255,…) hovers) */
+  --surface-hover:   rgba(255, 255, 255, 0.06);
+  --surface-active:  rgba(255, 255, 255, 0.12);
+
+  /* Borders */
+  --border:          #383a3e;
+  --border-subtle:   #2c2e32;   /* indent guides, light dividers */
+
+  /* Text */
+  --text:            #d8dadd;
+  --text-dim:        #8a8d91;
+  --text-muted:      #5a5d62;   /* very-dim hints */
+
+  /* Accent */
+  --accent:          #5aa9e6;
+  --accent-10:       rgba(90, 169, 230, 0.10);
+  --accent-20:       rgba(90, 169, 230, 0.20);
+  --on-accent:       #0c1a24;   /* text on accent-filled surface */
+
+  /* Semantic */
+  --success:         #6fd394;
+  --warn:            #c8a84b;
+  --danger:          #e06c6c;
+
+  /* Shadows */
+  --shadow-sm:  0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-md:  0 8px 24px rgba(0, 0, 0, 0.40);
+  --shadow-lg:  0 16px 48px rgba(0, 0, 0, 0.50);
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* Typography */
+  --font-mono: ui-monospace, "Cascadia Code", "Fira Code", Consolas, Menlo, monospace;
+
+  /* Dir-picker category accents (aliased to semantic tokens) */
+  --dir-pin-accent:    var(--warn);
+  --dir-recent-accent: var(--accent);
+  --dir-nearby-accent: #5abda8;   /* teal — no semantic alias; kept as-is */
+
+  /* Legacy aliases — keep --bg / --bg-panel resolving correctly */
+  --bg:       var(--surface-0);
+  --bg-panel: var(--surface-1);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --surface-0:       #f5f6f7;
+    --surface-1:       #ffffff;
+    --surface-2:       #ecedef;
+    --surface-3:       #e4e6e8;
+    --surface-code:    #f0f1f3;
+    --surface-1-alpha: rgba(255, 255, 255, 0.85);
+
+    --surface-hover:   rgba(0, 0, 0, 0.05);
+    --surface-active:  rgba(0, 0, 0, 0.10);
+
+    --border:          #d0d2d6;
+    --border-subtle:   #e0e2e6;
+
+    --text:            #1e1f22;
+    --text-dim:        #5a5d62;
+    --text-muted:      #8a8d91;
+
+    --accent:          #1e7ec8;
+    --accent-10:       rgba(30, 126, 200, 0.10);
+    --accent-20:       rgba(30, 126, 200, 0.20);
+    --on-accent:       #ffffff;
+
+    --success:         #1a7a3a;
+    --warn:            #7a5500;
+    --danger:          #c0392b;
+
+    --shadow-sm:  0 4px 12px rgba(0, 0, 0, 0.08);
+    --shadow-md:  0 8px 24px rgba(0, 0, 0, 0.12);
+    --shadow-lg:  0 16px 48px rgba(0, 0, 0, 0.16);
+
+    color-scheme: light;
+  }
 }
 
 * { box-sizing: border-box; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
 * {
   scrollbar-width: thin;
@@ -112,7 +203,7 @@ html, body {
 }
 
 .icon-btn:hover {
-  background: rgba(255,255,255,0.08);
+  background: var(--surface-active);
   color: var(--text);
 }
 
@@ -136,7 +227,7 @@ html, body {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  box-shadow: var(--shadow-md);
   padding: 8px;
 }
 
@@ -164,7 +255,7 @@ html, body {
 }
 
 .filter-panel-actions button:hover {
-  background: rgba(255,255,255,0.08);
+  background: var(--surface-active);
 }
 
 .folder-filter-row {
@@ -177,7 +268,7 @@ html, body {
 }
 
 .folder-filter-row:hover {
-  background: rgba(255,255,255,0.06);
+  background: var(--surface-hover);
 }
 
 .folder-filter-row label {
@@ -226,7 +317,7 @@ html, body {
 }
 
 .content-match-item:hover {
-  background: rgba(255,255,255,0.06);
+  background: var(--surface-hover);
 }
 
 .content-match-path {
@@ -267,12 +358,12 @@ html, body {
 
 .tree-file .tree-label:hover,
 .tree-dir > .tree-label:hover {
-  background: rgba(255,255,255,0.06);
+  background: var(--surface-hover);
 }
 
 .tree-file .tree-label.active {
   background: var(--accent);
-  color: #0c1a24;
+  color: var(--on-accent);
 }
 
 .tree-children {
@@ -358,7 +449,7 @@ html, body {
 
 .tab-close:hover {
   opacity: 1;
-  background: rgba(255,255,255,0.12);
+  background: var(--surface-active);
 }
 
 #toolbar {
@@ -381,7 +472,7 @@ html, body {
 #toolbar-path {
   font-size: 12px;
   color: var(--text-dim);
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -418,30 +509,31 @@ html, body {
 
 .view-toggle button.active {
   background: var(--accent);
-  color: #0c1a24;
+  color: var(--on-accent);
 }
 
 .view-toggle button:hover:not(.active) {
-  background: rgba(255,255,255,0.06);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 #content {
-  max-width: 900px;
+  max-width: 72ch;
+  font-size: 16px;
+  line-height: 1.75;
   margin: 0 auto;
-  line-height: 1.6;
 }
 
 .raw-view {
-  max-width: 900px;
+  max-width: 72ch;
   margin: 0 auto;
-  background: #16171a;
+  background: var(--surface-code);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 20px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.6;
   color: var(--text);
@@ -454,23 +546,36 @@ html, body {
   text-align: center;
 }
 
-#content h1, #content h2, #content h3 {
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 6px;
+#content h1 {
+  font-size: 2em; line-height: 1.2; letter-spacing: -0.02em;
+  text-wrap: balance; margin: 2em 0 0.75em;
+  border-bottom: 1px solid var(--border); padding-bottom: 0.4em;
 }
+#content h2 {
+  font-size: 1.5em; line-height: 1.3; letter-spacing: -0.01em;
+  text-wrap: balance; margin: 1.75em 0 0.6em;
+  border-bottom: 1px solid var(--border); padding-bottom: 0.3em;
+}
+#content h3 { font-size: 1.25em; line-height: 1.35; text-wrap: balance; margin: 1.5em 0 0.5em; }
+#content h4 { font-size: 1.1em;  line-height: 1.4;  margin: 1.25em 0 0.4em; }
+#content h5 { font-size: 1em;    line-height: 1.4;  margin: 1em 0 0.35em; }
+#content h6 { font-size: 0.875em; line-height: 1.4; margin: 1em 0 0.3em; color: var(--text-dim); }
 
 #content code {
-  background: rgba(255,255,255,0.08);
+  font-family: var(--font-mono);
+  background: var(--surface-active);
   padding: 2px 5px;
   border-radius: 3px;
-  font-size: 0.9em;
+  font-size: 0.875em;
 }
 
 #content pre code {
   display: block;
   padding: 12px;
   overflow-x: auto;
-  background: #16171a;
+  background: var(--surface-code);
+  font-family: var(--font-mono);
+  font-size: 14px;
 }
 
 #content a { color: var(--accent); }
@@ -483,13 +588,14 @@ html, body {
 #content th, #content td {
   border: 1px solid var(--border);
   padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .mermaid-wrap,
 .graphviz-wrap,
 .d2-wrap {
   position: relative;
-  background: #16171a;
+  background: var(--surface-code);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 16px;
@@ -543,7 +649,7 @@ html, body {
 }
 
 #lightbox-toolbar button:hover {
-  background: rgba(255,255,255,0.1);
+  background: var(--surface-active);
 }
 
 #lightbox-canvas {
@@ -562,7 +668,7 @@ html, body {
   left: 0;
   z-index: 1100;
   border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  box-shadow: var(--shadow-md);
 }
 
 #copy-popover.hidden {
@@ -584,13 +690,13 @@ html, body {
 }
 
 #copy-popover-btn:hover {
-  background: #33363c;
+  background: var(--surface-3);
   border-color: var(--accent);
 }
 
 #copy-popover-btn.copied {
-  color: #6fd394;
-  border-color: #6fd394;
+  color: var(--success);
+  border-color: var(--success);
 }
 
 /* ── Root Switcher Button ──────────────────────────────────────── */
@@ -646,7 +752,7 @@ html, body {
   padding: 20px;
   width: 420px;
   max-width: calc(100vw - 40px);
-  box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -668,7 +774,7 @@ html, body {
   border-radius: 4px;
   color: var(--text);
   font-size: 13px;
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 
 #root-input:focus {
@@ -681,7 +787,7 @@ html, body {
 .root-error {
   font-size: 12px;
   font-style: italic;
-  color: #e06c6c;
+  color: var(--danger);
   margin: 0;
 }
 
@@ -710,7 +816,7 @@ html, body {
 }
 
 #root-cancel:hover {
-  background: rgba(255,255,255,0.08);
+  background: var(--surface-active);
 }
 
 #root-cancel:focus-visible {
@@ -721,7 +827,7 @@ html, body {
 #root-confirm {
   background: var(--accent);
   border: 1px solid transparent;
-  color: #0c1a24;
+  color: var(--on-accent);
   border-radius: 4px;
   padding: 6px 14px;
   font-size: 13px;
@@ -749,12 +855,8 @@ html, body {
 
 /* ── Root Dir Dropdown ─────────────────────────────────────────── */
 
-/* T10 — Category accent variables */
-:root {
-  --dir-pin-accent:    #c8a84b;       /* amber */
-  --dir-recent-accent: var(--accent); /* existing blue */
-  --dir-nearby-accent: #5abda8;       /* teal */
-}
+/* T10 — Category accent variables now live in the canonical :root block
+   (top of file, aliased to --warn / --accent / #5abda8 teal). */
 
 #root-input-wrap {
   position: relative;
@@ -775,7 +877,7 @@ html, body {
   max-height: 220px;
   overflow-y: auto;
   z-index: 10;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  box-shadow: var(--shadow-md);
 }
 
 #root-dir-dropdown.hidden {
@@ -802,7 +904,7 @@ html, body {
   border: none;
   color: var(--text);
   font-size: 12px;
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--font-mono);
   padding: 5px 10px;
   cursor: pointer;
 }
@@ -863,7 +965,7 @@ html, body {
 
 .dir-suggestion:hover,
 .dir-suggestion.active {
-  background: rgba(90, 169, 230, 0.15);
+  background: var(--accent-20);
   color: var(--accent);
 }
 
@@ -891,11 +993,11 @@ html, body {
 
 .search-scope-btn.is-active {
   background: var(--accent);
-  color: #0c1a24;
+  color: var(--on-accent);
 }
 
 .search-scope-btn:hover:not(.is-active) {
-  background: rgba(255,255,255,0.06);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -935,7 +1037,7 @@ html, body {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow-lg);
   width: min(560px, 90vw);
   display: flex;
   flex-direction: column;
@@ -981,7 +1083,7 @@ html, body {
 
 .palette-result:hover,
 .palette-result.active {
-  background: rgba(90, 169, 230, 0.15);
+  background: var(--accent-20);
   color: var(--accent);
 }
 
@@ -1027,8 +1129,8 @@ html, body {
   align-items: center;
   gap: 10px;
   padding: 7px 12px;
-  background: rgba(90, 169, 230, 0.08);
-  border: 1px solid rgba(90, 169, 230, 0.2);
+  background: var(--accent-10);
+  border: 1px solid var(--accent-20);
   border-radius: 4px;
   margin-bottom: 10px;
   font-size: 13px;
@@ -1059,7 +1161,7 @@ html, body {
 .html-trust-banner-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
-  background: rgba(90, 169, 230, 0.08);
+  background: var(--accent-10);
 }
 
 .html-trust-banner-btn:focus-visible {
@@ -1080,7 +1182,7 @@ html, body {
   border-radius: 4px;
   z-index: 200;
   min-width: 180px;
-  box-shadow: 0 4px 12px rgba(0,0,0,.35);
+  box-shadow: var(--shadow-sm);
 }
 
 .hamburger-menu-dropdown.hidden {
@@ -1132,7 +1234,7 @@ html, body {
 }
 
 .tab-remove-btn:hover {
-  color: #e06060;
+  color: var(--danger);
   opacity: 1;
 }
 
@@ -1158,7 +1260,7 @@ html, body {
 }
 
 #present-btn:hover {
-  background: rgba(90, 169, 230, 0.12);
+  background: var(--accent-10);
   color: var(--accent);
 }
 
@@ -1232,7 +1334,7 @@ html, body {
 .html-presentation-note {
   padding: 6px 16px;
   background: rgba(0, 0, 0, 0.5);
-  border-bottom: 1px solid rgba(90, 169, 230, 0.2);
+  border-bottom: 1px solid var(--accent-20);
   font-size: 12px;
   color: var(--text-dim);
   text-align: center;
@@ -1365,7 +1467,7 @@ html, body {
 
 .chat-close:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--surface-active);
 }
 
 /* Scrollable message list — fills all space above the input row */
@@ -1422,7 +1524,7 @@ html, body {
 #chat-submit {
   background: var(--accent);
   border: 1px solid transparent;
-  color: #0c1a24;
+  color: var(--on-accent);
   border-radius: 4px;
   padding: 5px 10px;
   font-size: 12px;
@@ -1451,7 +1553,7 @@ html, body {
 
 /* User question — accent-tinted background, accent text, right-aligned */
 .chat-msg--user {
-  background: rgba(90, 169, 230, 0.14);
+  background: var(--accent-20);
   color: var(--accent);
   align-self: flex-end;
   max-width: 90%;
@@ -1459,7 +1561,7 @@ html, body {
 
 /* AI answer — slightly elevated panel surface, normal text colour */
 .chat-msg--ai {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-hover);
   color: var(--text);
   align-self: flex-start;
   max-width: 95%;
@@ -1473,10 +1575,11 @@ html, body {
   align-self: flex-start;
 }
 
-/* Error — same #e06c6c used by .root-error; no --danger property exists */
+/* Error — text uses the --danger token; the background keeps an explicit
+   --danger tint literal (no themed token for translucent danger fills). */
 .chat-msg--error {
-  background: rgba(224, 108, 108, 0.10);
-  color: #e06c6c;
+  background: rgba(224, 108, 108, 0.10); /* --danger tint */
+  color: var(--danger);
   align-self: flex-start;
   max-width: 95%;
 }
@@ -1508,7 +1611,7 @@ html, body {
 
 /* Inline code: slightly lighter dark background distinct from the bubble. */
 .chat-msg--ai code {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-active);
   border: 1px solid var(--border);
   border-radius: 3px;
   padding: 0.1em 0.35em;
@@ -1627,7 +1730,7 @@ html, body {
 }
 
 .outline-entry:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -1739,7 +1842,7 @@ html, body {
 }
 
 .backlinks-entry:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -1792,11 +1895,11 @@ html, body {
 
 .chat-tab-btn.is-active {
   background: var(--accent);
-  color: #0c1a24;
+  color: var(--on-accent);
 }
 
 .chat-tab-btn:hover:not(.is-active) {
-  background: rgba(255,255,255,0.06);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -1846,7 +1949,7 @@ html, body {
   gap: 0.5rem;
 }
 .chat-history-item:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-hover);
 }
 .chat-history-question {
   flex: 1;
@@ -1906,14 +2009,14 @@ html, body {
 }
 
 #btn-edit:hover {
-  background: rgba(90, 169, 230, 0.12);
+  background: var(--accent-10);
   color: var(--accent);
 }
 
 #btn-save {
   background: var(--accent);
   border: 1px solid transparent;
-  color: #0c1a24;
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -1928,7 +2031,7 @@ html, body {
 }
 
 #btn-cancel:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-active);
 }
 
 #btn-edit:focus-visible,
@@ -2012,7 +2115,7 @@ button:disabled {
   padding: 24px;
   max-width: 480px;
   width: 100%;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2046,13 +2149,13 @@ button:disabled {
 
 #conflict-reload:hover,
 #conflict-cancel:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-active);
 }
 
 #conflict-overwrite {
   background: var(--accent);
   border: 1px solid transparent;
-  color: #0c1a24;
+  color: var(--on-accent);
   border-radius: 4px;
   padding: 6px 14px;
   font-size: 13px;
@@ -2114,7 +2217,7 @@ button:disabled {
 }
 
 .suggest-btn:hover {
-  background: rgba(90, 169, 230, 0.12);
+  background: var(--accent-10);
   color: var(--accent);
 }
 
@@ -2138,7 +2241,7 @@ button:disabled {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-lg);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -2169,7 +2272,7 @@ button:disabled {
 
 .suggest-panel .suggest-close:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--surface-active);
 }
 
 /* Suggestion body — wraps long lines (white-space: pre-wrap) so no horizontal
@@ -2182,7 +2285,7 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 10px 12px;
-  font-family: Consolas, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -2211,7 +2314,7 @@ button:disabled {
 }
 
 .suggest-panel .suggest-actions button:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-active);
 }
 
 .suggest-panel .suggest-actions button:focus-visible {
@@ -2224,7 +2327,7 @@ button:disabled {
 .suggest-panel .suggest-actions .suggest-accept {
   background: var(--accent);
   border: 1px solid transparent;
-  color: #0c1a24;
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -2303,7 +2406,7 @@ button:disabled {
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-md);
   padding: 4px 0;
 }
 
@@ -2328,7 +2431,7 @@ button:disabled {
 }
 
 .suggest-menu-item:hover {
-  background: rgba(90, 169, 230, 0.12);
+  background: var(--accent-10);
   color: var(--accent);
 }
 
