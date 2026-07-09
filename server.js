@@ -4,6 +4,18 @@ const express = require('express');
 const { logEvent, getAskHistory, deleteAskHistory } = require('./activityDb');
 const { saveAdhocFile, listAdhocFiles, getAdhocFile, deleteAdhocFile } = require('./adhocDb');
 
+// Crash observability: server.js previously had no equivalent of ai-service's
+// Phase 13 handlers, so an unhandled error (e.g. tonight's PayloadTooLargeError
+// incident) could kill the whole process silently, with no stderr trail to
+// diagnose why the app went dark.
+process.on('uncaughtException', (err) => {
+  console.error('[server.js] uncaughtException — process will exit:', err);
+  process.exit(1);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[server.js] unhandledRejection (continuing):', reason);
+});
+
 let ROOT_DIR = path.resolve(process.env.MD_READER_ROOT || '/home/artsmc/applications');
 const PORT = parseInt(process.env.MD_READER_PORT || '4400', 10);
 const HOST = process.env.MD_READER_HOST || '127.0.0.1';
@@ -21,7 +33,10 @@ const ASSET_EXTENSIONS = new Set([
 
 const app = express();
 
-app.use(express.json());
+// Default express.json() limit is 100kb — too small for legitimate larger
+// payloads (e.g. saving a large ad-hoc file) and was hit by an oversized
+// request tonight (PayloadTooLargeError in the dev log).
+app.use(express.json({ limit: '5mb' }));
 
 app.use('/vendor/mermaid', express.static(path.join(__dirname, 'node_modules/mermaid/dist')));
 app.use('/vendor/svg-pan-zoom', express.static(path.join(__dirname, 'node_modules/svg-pan-zoom/dist')));
