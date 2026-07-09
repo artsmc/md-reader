@@ -147,12 +147,31 @@ async function handleSuggestEdit(req: http.IncomingMessage, res: http.ServerResp
   try {
     const agent = createSuggestAgent(model);
     const result = await agent.generate(prompt);
-    sendJson(res, 200, { suggestion: result.text });
+    sendJson(res, 200, { suggestion: stripPreamble(result.text) });
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('[ai-service] suggest agent.generate failed:', err);
     sendJson(res, 502, { error: 'llm_unavailable' });
   }
+}
+
+/**
+ * Strips a common LLM lead-in line (e.g. "Here's a rewritten version:") that
+ * precedes the actual content despite agentSuggest.ts's explicit "no preamble"
+ * instruction — observed live with claude-3-haiku, which doesn't reliably
+ * follow that instruction. Defense-in-depth: prompt instructions alone aren't
+ * a structural guarantee, and this text is inserted verbatim into the user's
+ * document, so a stray lead-in sentence would be a visible, confusing bug.
+ * Conservative: only strips a single short framing line followed by a blank
+ * line, never touches multi-line or ambiguous content.
+ */
+function stripPreamble(text: string): string {
+  const lines = text.split('\n');
+  const leadIn = /^(here'?s?( is)?|sure|okay|certainly|i'?ve|i have)\b.{0,80}:\s*$/i;
+  if (lines.length > 2 && leadIn.test(lines[0].trim()) && lines[1].trim() === '') {
+    return lines.slice(2).join('\n').trim();
+  }
+  return text.trim();
 }
 
 const server = http.createServer((req, res) => {

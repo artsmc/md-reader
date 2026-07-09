@@ -19,8 +19,17 @@ const MODEL_ALIAS: Record<ModelTier, string> = {
 const INSTRUCTIONS =
   'You are a markdown editing assistant. You receive a snippet of markdown text ' +
   'and its surrounding document context. Rewrite or improve the snippet. ' +
-  'Return ONLY the rewritten markdown — no explanation, no preamble, no ' +
-  'surrounding text. Your output is inserted verbatim to replace the original snippet.';
+  'Your ENTIRE response is inserted verbatim, character-for-character, to replace ' +
+  'the original snippet in a live document. Because of this:\n' +
+  '- Output ONLY the rewritten markdown itself.\n' +
+  '- Do NOT include any preamble, lead-in, or framing sentence (e.g. "Here is a ' +
+  'rewritten version:", "Sure, here\'s the improved text:", "I\'ve rewritten this ' +
+  'as follows:"). These are forbidden even if brief.\n' +
+  '- Do NOT wrap the output in a code fence unless the original snippet itself was a ' +
+  'code block.\n' +
+  '- Do NOT add a closing remark or explanation after the rewritten text.\n' +
+  'Correct response for a snippet like "this is a bland sentence": simply the ' +
+  'improved sentence, nothing else. Nothing before it, nothing after it.';
 
 export function createSuggestAgent(tier: ModelTier): Agent {
   return new Agent({
