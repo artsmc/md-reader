@@ -4,7 +4,10 @@
   --surface-1:       #26282b;   /* panel / sidebar */
   --surface-2:       #2e3035;   /* input / button surface */
   --surface-3:       #33363c;   /* elevated: dropdowns, copy-popover hover */
-  --surface-code:    #16171a;   /* code blocks / diagram containers */
+  --surface-code:    #16171a;   /* code blocks */
+  --surface-diagram: #16171a;   /* diagram containers — always dark in BOTH themes:
+                                   mermaid/d2/graphviz SVGs render with dark themes
+                                   (rendering.ts), so their surface must stay dark */
   --surface-1-alpha: rgba(38, 40, 43, 0.85); /* toolbar/tabbar backdrop */
 
   /* Interaction surfaces (replaces all inline rgba(255,255,255,…) hovers) */
@@ -56,40 +59,43 @@
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --surface-0:       #f5f6f7;
-    --surface-1:       #ffffff;
-    --surface-2:       #ecedef;
-    --surface-3:       #e4e6e8;
-    --surface-code:    #f0f1f3;
-    --surface-1-alpha: rgba(255, 255, 255, 0.85);
+/* Light theme. Applied via data-theme, NOT a prefers-color-scheme media query:
+   themeManager.ts (plus the inline <head> script in index.html) resolves the
+   user's saved preference — 'system' | 'light' | 'dark' — to a concrete
+   data-theme value, so a manual choice can override the OS setting.
+   NOTE: --surface-diagram is intentionally NOT overridden here (see :root). */
+:root[data-theme="light"] {
+  --surface-0:       #f5f6f7;
+  --surface-1:       #ffffff;
+  --surface-2:       #ecedef;
+  --surface-3:       #e4e6e8;
+  --surface-code:    #f0f1f3;
+  --surface-1-alpha: rgba(255, 255, 255, 0.85);
 
-    --surface-hover:   rgba(0, 0, 0, 0.05);
-    --surface-active:  rgba(0, 0, 0, 0.10);
+  --surface-hover:   rgba(0, 0, 0, 0.05);
+  --surface-active:  rgba(0, 0, 0, 0.10);
 
-    --border:          #d0d2d6;
-    --border-subtle:   #e0e2e6;
+  --border:          #d0d2d6;
+  --border-subtle:   #e0e2e6;
 
-    --text:            #1e1f22;
-    --text-dim:        #5a5d62;
-    --text-muted:      #8a8d91;
+  --text:            #1e1f22;
+  --text-dim:        #5a5d62;
+  --text-muted:      #8a8d91;
 
-    --accent:          #1e7ec8;
-    --accent-10:       rgba(30, 126, 200, 0.10);
-    --accent-20:       rgba(30, 126, 200, 0.20);
-    --on-accent:       #ffffff;
+  --accent:          #1e7ec8;
+  --accent-10:       rgba(30, 126, 200, 0.10);
+  --accent-20:       rgba(30, 126, 200, 0.20);
+  --on-accent:       #ffffff;
 
-    --success:         #1a7a3a;
-    --warn:            #7a5500;
-    --danger:          #c0392b;
+  --success:         #1a7a3a;
+  --warn:            #7a5500;
+  --danger:          #c0392b;
 
-    --shadow-sm:  0 4px 12px rgba(0, 0, 0, 0.08);
-    --shadow-md:  0 8px 24px rgba(0, 0, 0, 0.12);
-    --shadow-lg:  0 16px 48px rgba(0, 0, 0, 0.16);
+  --shadow-sm:  0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-md:  0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow-lg:  0 16px 48px rgba(0, 0, 0, 0.16);
 
-    color-scheme: light;
-  }
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -618,7 +624,7 @@ html, body {
 .graphviz-wrap,
 .d2-wrap {
   position: relative;
-  background: var(--surface-code);
+  background: var(--surface-diagram);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 16px;
@@ -640,7 +646,7 @@ html, body {
   top: 6px;
   right: 8px;
   font-size: 11px;
-  color: var(--text-dim);
+  color: #8a8d91; /* pinned literal: sits on the always-dark --surface-diagram */
 }
 
 #lightbox {

@@ -66,6 +66,7 @@ copyPopover.ts    → state, domHelpers
 dirPicker.ts      (standalone — no src imports)
 paletteManager.ts (standalone — no src imports)
 outlineManager.ts (standalone — no src imports)
+themeManager.ts   (standalone — no src imports)
 app.ts            → all of the above
 ```
 
@@ -81,6 +82,7 @@ app.ts            → all of the above
 - **`domHelpers.ts`** — Pure utility functions (tree filter recursion, ancestor expansion, clipboard, attribute escaping). Shared by multiple managers; never instantiated.
 - **`paletteManager.ts` / `PaletteManager`** — Quick-open palette (Ctrl/Cmd+P). Fetches `/api/all-files` once per open, then fuzzy-filters client-side. Accepts a `navigateTo` callback injected by `app.ts`. Escape is NOT handled locally — it defers to app.ts's centralized Escape priority chain via `isOpen()`, mirroring `dirPicker.ts`'s convention.
 - **`outlineManager.ts` / `OutlineManager`** — Heading outline/TOC panel (Phase 6). `buildOutline(contentRoot)` walks `h1–h6` in the live DOM and returns a nested `OutlineEntry[]` tree. `render(entries)` produces nested `<ul class="outline-list">` / `<li class="outline-item">` / `<button class="outline-entry outline-level-{1-6}">` DOM; empty state uses `<div class="outline-empty">`. `clear()` must be called on every tab switch and view-mode change. Always called after the rendered element is inserted into the live DOM — heading elements must be real scroll targets.
+- **`themeManager.ts` / `ThemeManager`** — Manual theme switching. Owns `md-reader-theme` in `localStorage` and the sidebar `#theme-toggle` button (cycles System → Light → Dark). Resolves the preference to `data-theme="light|dark"` on `<html>`; the stylesheet's light token block is keyed on `:root[data-theme="light"]`, NOT a `prefers-color-scheme` media query. An inline `<head>` script in `index.html` applies the same resolution pre-stylesheet (flash prevention) — keep the two in sync. `--surface-diagram` stays dark in both themes because Mermaid/D2/Graphviz render dark-themed SVGs.
 - **`app.ts`** — Wires all managers together, owns the sidebar tree DOM, folder-visibility panel, tab bar, and Mermaid lightbox. Registers the service worker. The outline panel (`#outline-panel`) is dynamically appended to `#sidebar` by `app.ts`; it is not in `index.html`.
 
 ### Static assets
@@ -98,6 +100,7 @@ app.ts            → all of the above
 | `md-reader-state` | `StateManager` | Persisted `AppState` (expanded/hidden paths, tabs, view mode, rootDir) |
 | `md-reader-dir-history` | `DirPickerManager` | `string[]` of recently visited root paths (max 10) |
 | `md-reader-dir-pins` | `DirPickerManager` | `string[]` of pinned root paths |
+| `md-reader-theme` | `ThemeManager` | `'system' \| 'light' \| 'dark'` theme preference (also read by the inline head script in `index.html`) |
 
 `searchManager.ts` reads `md-reader-dir-pins` and `md-reader-dir-history` read-only for the multi-root search scope.
 

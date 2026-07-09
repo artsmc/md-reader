@@ -3,7 +3,7 @@
 // network-first cache for the app shell so the PWA works offline, while
 // still always preferring the network when it's available - this app is
 // edited frequently, so a stale cache-first response would hide live edits.
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const CACHE_NAME = `md-reader-${CACHE_VERSION}`;
 
 const SHELL_URLS = [

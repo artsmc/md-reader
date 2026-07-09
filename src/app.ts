@@ -23,6 +23,7 @@ import { AdhocManager } from './adhocManager';
 import { EditManager } from './editManager';
 import { SuggestEditManager } from './suggestEdit';
 import { SuggestMenuManager } from './suggestMenu';
+import { ThemeManager } from './themeManager';
 import { expandAncestors, animateHeightToggle } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
@@ -660,6 +661,9 @@ requireEl('filter-select-none').addEventListener('click', () => {
 });
 
 requireEl('refresh-tree').addEventListener('click', () => void refreshTree());
+
+const themeManager = new ThemeManager();
+themeManager.init(requireEl('theme-toggle') as HTMLButtonElement);
 
 // --- Tab bar ------------------------------------------------------------------------------
 

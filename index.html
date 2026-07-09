@@ -9,6 +9,18 @@
 <link rel="apple-touch-icon" href="/icons/icon-512.png">
 <meta name="theme-color" media="(prefers-color-scheme: dark)"  content="#1e1f22">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f7">
+<script>
+/* Resolve theme before the stylesheet applies, so a saved preference doesn't flash.
+   Full logic (cycle button, live OS-change tracking) lives in src/themeManager.ts. */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('md-reader-theme'); } catch (e) { /* ignore */ }
+  if (t !== 'light' && t !== 'dark') {
+    t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  document.documentElement.dataset.theme = t;
+})();
+</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -21,6 +33,7 @@
           <span id="root-label">applications/</span>
         </button>
         <div class="header-actions">
+          <button id="theme-toggle" class="icon-btn" title="Theme">&#9681;</button>
           <button id="filter-folders" class="icon-btn" title="Show/hide folders">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="4 4 20 4 14 12 14 19 10 21 10 12 4 4"></polygon></svg>
           </button>
