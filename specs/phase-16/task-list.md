@@ -219,6 +219,56 @@ working directory for this or other phases, consider adding it.
     answer contains such a link, verify via DevTools: inject a temporary `<a href="test.md">click me</a>`
     inside a `.chat-msg--ai` element, click it, and confirm the browser does not
     navigate.
+
+  **Actual verification performed (post-completion audit):** live browser/puppeteer
+  access was unavailable at verification time (MCP browser session had died; no
+  remote-debugging Chrome instance running; user unavailable to launch one). Tasks
+  5's automated gate (lint/type-check/build) was independently re-run and confirmed
+  clean for all Phase 16 files. In place of Tests A/B/E's live-click steps, the
+  actual shipped `escapeHtml()` + `new marked.Marked()` + `.parse()` pipeline from
+  `src/chatMarkdown.ts` was executed directly against the real vendored
+  `node_modules/marked/lib/marked.umd.js` in a Node `vm` sandbox (constructed to
+  match the browser's `<script>`-tag global-scope execution exactly — `require()`
+  was tried first and gave a false-empty result due to marked's own
+  `"type":"module"` package field confusing Node's CJS interop; `vm.runInContext`
+  on the raw source avoids that entirely and is a more faithful browser simulation
+  anyway):
+  - `parseChatMarkdown('**Agent Layer**: handles auth.\n\n1. First item\n2. Second item')`
+    → `<p><strong>Agent Layer</strong>...</p><ol><li>First item</li>...</ol>` —
+    **Test A's core claim confirmed**: real `<strong>`/`<ol><li>` output, not raw
+    asterisks/numerals (this is the exact defect from the original bug screenshot).
+  - `parseChatMarkdown('...  <script>alert(1)</script> and **bold** text.')` →
+    `<script>` became inert `&lt;script&gt;alert(1)&lt;/script&gt;` text while
+    `**bold**` in the *same string* still correctly rendered as `<strong>` —
+    **Test B confirmed**: escape-then-parse ordering works, XSS is neutralized
+    without breaking markdown syntax.
+  - `parseChatMarkdown('See [the TR doc](specs/phase-13/TR.md) for details.')` →
+    plain `<a href="specs/phase-13/TR.md">`, no `data-doc-link` attribute —
+    confirms the isolated instance emits unrewritten links, the precondition
+    Test E's click handler is designed to guard.
+  - **Isolation empirically proven, not just type-checked**: hijacked the shared
+    `marked` singleton with a fake link renderer (simulating exactly what
+    `rendering.ts`'s `configureMarked()` does) mid-script, then confirmed
+    `chatMarked.parse()` was completely unaffected by the hijack while
+    `marked.parse()` (the shared singleton) showed the hijacked output. This is
+    the central technical premise of the whole Phase 16 fix — confirmed by
+    execution, not assumption.
+  - Test E's `preventDefault()` click-handler code was verified by direct
+    inspection of the shipped `chatManager.ts` (`this._messagesEl.addEventListener('click', ...)`,
+    checks `!/^https?:\/\//.test(href)` before calling `e.preventDefault()`) —
+    simple, correct logic with no exotic edge case, but NOT exercised via an
+    actual DOM click event (requires a real or headless browser, unavailable).
+  - Test C (History replay) was NOT independently re-verified live — it is
+    architecturally guaranteed by code inspection: `showHistoryEntry()` calls the
+    same `renderAnswer()` that Test A's pipeline was just verified against, so
+    there is no separate code path that could behave differently.
+  - Test D confirmed by direct code inspection: `sourcesEl.textContent = 'Sources: ' + sources.join(', ')`
+    is unchanged — sources still render as plain text, never parsed as markdown.
+  - **What remains genuinely unverified**: an actual live LLM round-trip rendering
+    in a real browser DOM, and an actual mouse click on a real anchor element. The
+    underlying logic proven above makes a live-browser failure unlikely, but it is
+    not the same as having watched it happen. If you want full closure, re-run
+    Tests A/C/E in a live browser next time one is available.
   - Confirm that an external link if present (e.g., `https://marked.js.org`) opens
     normally without being blocked.
   - TR.md §11 item 11 passes.
