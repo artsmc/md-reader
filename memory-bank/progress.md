@@ -152,27 +152,32 @@
   `:focus-visible` ring, and one global `prefers-reduced-motion` kill
   switch replacing 4 old scoped blocks. Mermaid diagrams deliberately stay
   dark in light mode (documented limitation, not a bug). Validated in
-  dark/light/reduced-motion via headless-Chrome screenshots.
+  dark/light/reduced-motion via headless-Chrome screenshots. Since this
+  entry was first written, a manual light/dark/system theme toggle
+  (`src/themeManager.ts`) and beautiful-mermaid hybrid rendering (diagrams
+  now follow the active theme instead of always staying dark) have also
+  landed and committed under the Phase 21 umbrella.
+- Continue writing (Phase 22): an 8th, first-position item in the Phase 20
+  AI action menu extends a selection instead of replacing it — Accept
+  preserves the original text and inserts the AI's continuation as a new
+  block immediately after it. Zero backend/`ai-service` changes; the new
+  `SuggestMode` type is the only new surface, threaded through the
+  existing Phase 19/20 pipeline. Custom free-text instructions stay in
+  replace mode (no v1 UI for requesting continue-mode via custom text).
 
 ## What's Left to Build
-"Continue writing" (renumbered Phase 22+ — see note above — needs an
-insert-after-selection DOM path instead of replace-in-place) is a named
-follow-up, not yet started. A further ask-your-docs retrieval latency
-improvement (batching multiple file reads per tool call) may be mid-flight
-from a concurrent session — see `specs/phase-15/` before assuming it's done
-or picking it up. Separately, as of this update a concurrent session has
-uncommitted work in progress adding a manual light/dark theme toggle
-(`src/themeManager.ts`, on top of Phase 21's `prefers-color-scheme`-only
-approach) — check `git status`/`git log` before assuming Phase 21's theme
-behavior is still the full story.
+No named follow-up work is currently queued. A further ask-your-docs
+retrieval latency improvement (batching multiple file reads per tool call)
+may be mid-flight from a concurrent session — see `specs/phase-15/` before
+assuming it's done or picking it up.
 
 ## Current Status
 Core browsing, search, diagrams, AI docs Q&A with history, activity
 logging, ad-hoc file open, the backlinks panel, in-place editing, the AI
-action menu (suggest-edit with presets + custom instructions), and the UI
-modernization pass (design tokens + light theme) are all shipped and
-interactively verified. See `activeContext.md`'s Current Focus for the
-latest state.
+action menu (suggest-edit with presets, custom instructions, and continue
+writing), and the UI modernization pass (design tokens + light/dark/system
+theme toggle) are all shipped and interactively verified. See
+`activeContext.md`'s Current Focus for the latest state.
 
 ## Known Issues
 None open. Every bug found across this repo's history was found and fixed

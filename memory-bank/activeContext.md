@@ -724,19 +724,67 @@ Validated in dark/light/reduced-motion via CDP-driven headless Chrome
 (screenshots in `/tmp/phase-21-validation/`); lint/type-check/build clean.
 Commits: `f36023b`, `b2dfb9d`, `ce591b5`, `c2ea263`.
 
-**Phase-numbering note:** the "Continue writing" follow-up named below was
-earlier penciled in as "Phase 21", but `specs/phase-21/` is now the UI
-modernization — number the continue-writing work Phase 22+ and check
-`specs/` for the next free number before claiming one.
+**Phase 22 (done): Continue writing.** Adds an 8th, first-position item to
+the Phase 20 AI action menu (`src/suggestMenu.ts`): "Continue writing"
+extends a selection instead of replacing it. New `SuggestMode = 'replace' |
+'continue'` (exported from `suggestMenu.ts`, re-declared locally — not
+imported — in `suggestEdit.ts`, keeping both modules standalone per
+existing convention) threads through `SuggestMenuCallbacks.onSelect` →
+`suggestEditManager.trigger()` → `_showResult()` → `applyAccept()`. Custom
+free-text instructions always stay in replace mode (no UI exists for
+requesting continue-mode via custom text in v1). Zero backend/`ai-service`
+changes — the replace-vs-continue decision is entirely a frontend DOM
+concern; the backend just receives an instruction string like any other
+preset. Executed directly (small, tightly-sequenced 3-file change; not
+worth spawning agents for).
+
+**Real bug found and fixed during this phase's own live verification, not
+caught by lint/type-check/build:** the originally-specified Accept logic
+(`range.collapse(false); range.insertNode(frag)`) nested the new block
+element *inside* the original one whenever the selection lived inside a
+`<p>` — e.g. selecting an entire paragraph and accepting a continuation
+produced `<p>original<p>continuation</p></p>`, invalid HTML. This is a
+property of `Range.insertNode()` itself, not an edge case: a collapsed
+range's boundary point stays *inside* its containing block even at the
+very end of that block's content, so inserting there always nests rather
+than appending as a sibling — this reproduces on the ordinary, expected
+usage pattern (whole-paragraph selection), not just the narrower
+"selection ends mid-paragraph" quirk the FRD had anticipated and
+explicitly accepted as a v1 limitation. Fixed by walking up from the
+range's end container to the nearest block-level ancestor
+(`closest('p, li, h1-h6, blockquote, td, th, pre')`) and inserting the
+fragment as that block's next sibling instead of at the raw range point.
+**Any future feature that inserts new block-level HTML at a `Range`
+boundary (as opposed to replacing the range's contents) needs this same
+"insert after the enclosing block, not at the raw boundary point" pattern
+— `Range.insertNode()` alone is not sufficient for sibling-level
+insertion.**
+
+**Verification note:** the real LiteLLM sandbox was unreachable from this
+session (DNS resolution failure for `litellm-sandbox.piee-dev.co` —
+environment/network limitation, not an app bug). Verified the full
+trigger → loading → result → Accept/Reject pipeline live via
+`agent-browser` by stubbing `window.fetch` for `/api/suggest-edit` to
+return a canned suggestion, confirming placement (AC-01), the shared
+pipeline (AC-02), insert-after-preserving-original (AC-03, where the nested
+`<p>` bug above was actually caught), auto-entering edit mode (AC-04), and
+Dismiss/Reject leaving the DOM fully unchanged (AC-06). Tab-change guard,
+error-state mapping, and custom-instruction-stays-replace (AC-05/07/08)
+were verified by code inspection only, since they're unchanged Phase 19/20
+logic paths untouched by this phase's diff. **When the real backend is
+unreachable, stubbing `window.fetch` for the specific endpoint under test
+is a valid substitute for full end-to-end live verification of frontend
+DOM logic — it is not equivalent to testing the real model's output
+quality, but it does exercise the actual code path Accept/Reject runs
+against, which is what matters for catching DOM-mutation bugs like the one
+above.**
 
 ## Next Steps
-"Continue writing" (renumbered: Phase 22+, see note above) is a named,
-not-yet-started follow-up —
-insert-after-selection DOM path instead of replace-in-place, different
-Accept logic. A further ask-your-docs retrieval latency improvement
-(batching multiple file reads into one tool call) may still be in flight
-from a concurrent session — check `specs/phase-15/` and `git log` before
-assuming it's finished, or picking it up yourself.
+No named follow-up work is currently queued for md-reader. A further
+ask-your-docs retrieval latency improvement (batching multiple file reads
+into one tool call) may still be in flight from a concurrent session —
+check `specs/phase-15/` and `git log` before assuming it's finished, or
+picking it up yourself.
 
 ## Blockers
 None currently.
