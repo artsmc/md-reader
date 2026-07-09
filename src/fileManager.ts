@@ -149,6 +149,11 @@ export class FileManager {
     this.tabMtimes.set(path, ms);
   }
 
+  /** Overwrites the cached content for `path` (e.g. after a successful PUT /api/file save). */
+  updateContent(path: string, content: string): void {
+    this.tabContentCache.set(path, content);
+  }
+
   /**
    * Clears all cached file content and scroll positions, except for ad-hoc
    * entries (see `isAdhocPath`), which must survive root switches since

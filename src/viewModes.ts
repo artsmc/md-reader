@@ -44,6 +44,12 @@ export class ViewModeManager {
    * changed (mirrors the original setViewMode's no-op-on-resync guard).
    */
   setMode(mode: ViewMode): void {
+    // Phase 18: switching modes mid-edit would strand unsaved edits in the
+    // mode being left - the toggle buttons are disabled while editing
+    // (disableToggle()), but guard here too since setMode() is also called
+    // programmatically (e.g. init()).
+    if (this.state.getState().isEditing) return;
+
     this.modeRenderedBtn.classList.toggle('active', mode === 'rendered');
     this.modeRawBtn.classList.toggle('active', mode === 'raw');
 
@@ -57,6 +63,18 @@ export class ViewModeManager {
       const rendered = this.renderingEngine.render(currentRaw, mode);
       this.contentEl.replaceChildren(rendered);
     }
+  }
+
+  /** Disables the Raw/Rendered toggle buttons while edit mode is active (Phase 18). */
+  disableToggle(): void {
+    this.modeRenderedBtn.setAttribute('disabled', '');
+    this.modeRawBtn.setAttribute('disabled', '');
+  }
+
+  /** Re-enables the Raw/Rendered toggle buttons on exiting edit mode (Phase 18). */
+  enableToggle(): void {
+    this.modeRenderedBtn.removeAttribute('disabled');
+    this.modeRawBtn.removeAttribute('disabled');
   }
 
   private requireEl(id: string): HTMLElement {
