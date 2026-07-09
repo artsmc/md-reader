@@ -692,8 +692,37 @@ as the first action of live verification for any phase touching either
 backend, rather than debugging a confusing symptom into that conclusion
 each time.
 
+**Phase 21 (done): UI modernization.** The app now reads like a dedicated
+reading tool rather than a generic dark dev-panel. Rendered markdown gets a
+real reading surface: 16px/1.75 line-height body, 72ch measure (was a hard
+900px), a deliberate h1–h6 type scale (border-bottom only on h1/h2), a
+`ui-monospace`-first code stack, and tabular numerals in tables — while
+sidebar/toolbar chrome stays compact at 13px. The old 6-variable `:root`
+became a full token system (stepped `--surface-0..3`, `--accent-10/20`
+tints, `--shadow-sm/md/lg`, semantic `--success/--warn/--danger`,
+radius/spacing scales, `--font-mono`), with ~82 previously hard-coded color
+literals swept into tokens — which made a **light theme** (via
+`prefers-color-scheme` + paired `theme-color` metas + `color-scheme`)
+essentially free. Chrome polish: pill tabs, backdrop-blur toolbar/tabbar,
+`▸` chevrons replacing the folder emoji (CSS `::before` + `:has()`
+rotation), solid subtle indent guides, panel enter transitions via
+`@starting-style` (no JS changes — the `.hidden`/`isOpen()` pattern is
+untouched), a global `:focus-visible` ring, and one global
+`prefers-reduced-motion` kill switch replacing the 4 old scoped blocks.
+Mermaid diagrams deliberately stay dark in light mode (`rendering.ts`
+untouched) — documented limitation, not a bug. `sw.js` cache bumped to v3.
+Validated in dark/light/reduced-motion via CDP-driven headless Chrome
+(screenshots in `/tmp/phase-21-validation/`); lint/type-check/build clean.
+Commits: `f36023b`, `b2dfb9d`, `ce591b5`, `c2ea263`.
+
+**Phase-numbering note:** the "Continue writing" follow-up named below was
+earlier penciled in as "Phase 21", but `specs/phase-21/` is now the UI
+modernization — number the continue-writing work Phase 22+ and check
+`specs/` for the next free number before claiming one.
+
 ## Next Steps
-"Continue writing" (Phase 21) is a named, not-yet-started follow-up —
+"Continue writing" (renumbered: Phase 22+, see note above) is a named,
+not-yet-started follow-up —
 insert-after-selection DOM path instead of replace-in-place, different
 Accept logic. A further ask-your-docs retrieval latency improvement
 (batching multiple file reads into one tool call) may still be in flight
