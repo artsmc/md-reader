@@ -95,6 +95,11 @@ export class EditManager {
     return !FileManager.isAdhocPath(path) && !/\.html?$/i.test(path);
   }
 
+  /** Public wrapper over _markDirty() — used by a future AI-suggestion feature to mark a file dirty without going through the full contenteditable/CodeMirror edit-entry flow. */
+  markDirtyForPath(path: string): void {
+    this._markDirty(path);
+  }
+
   /** Call whenever the active tab changes, so the Edit button greys out for ad-hoc/HTML tabs. */
   syncEditButtonState(path: string | null): void {
     this._btnEdit.disabled = !path || !this.isEditableTab(path);
