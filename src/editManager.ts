@@ -95,6 +95,12 @@ export class EditManager {
     return !FileManager.isAdhocPath(path) && !/\.html?$/i.test(path);
   }
 
+  /** Call whenever the active tab changes, so the Edit button greys out for ad-hoc/HTML tabs. */
+  syncEditButtonState(path: string | null): void {
+    this._btnEdit.disabled = !path || !this.isEditableTab(path);
+    this._btnEdit.title = this._btnEdit.disabled ? 'Editing not available for this file type' : '';
+  }
+
   enterEditMode(): void {
     const { currentPath, viewMode } = this.state.getState();
     if (!currentPath || this._active) return;
