@@ -2529,6 +2529,7 @@ button:disabled {
 
 #secondary-column.secondary-collapsed {
   width: 28px;
+  min-width: 28px;   /* override the base 120px min-width, which would otherwise clamp this to 120px */
   overflow: hidden;
 }
 
