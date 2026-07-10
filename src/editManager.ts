@@ -3,7 +3,7 @@
  * view, contenteditable + turndown) and raw-mode (CodeMirror 6, lazy-loaded
  * via editorRaw.ts) edit modes, save, and mtime-based conflict resolution.
  *
- * Dependency graph: imports state.ts, fileManager.ts, domHelpers.ts
+ * Dependency graph: imports store.ts, fileManager.ts, domHelpers.ts
  * (turndownService), editorRaw.ts. Never imports rendering.ts - re-rendering
  * after a "Reload" conflict choice is delegated to the `requestReload`
  * callback injected by app.ts, which already owns that pipeline.
@@ -22,7 +22,7 @@
  * threading that state back and forth through extra callbacks - trading
  * line count for indirection rather than genuinely reducing complexity.
  */
-import { StateManager } from './state';
+import { appStore } from './store';
 import { FileManager } from './fileManager';
 import { turndownService } from './domHelpers';
 import { mountRawEditor, RawEditorHandle } from './editorRaw';
@@ -50,7 +50,6 @@ export class EditManager {
   private _pendingConflictContent: string | null = null;
 
   constructor(
-    private readonly state: StateManager,
     private readonly fileManager: FileManager,
     private readonly requestReload: (path: string) => Promise<void>,
   ) {}
@@ -68,12 +67,12 @@ export class EditManager {
     this._conflictModal = document.getElementById('conflict-modal') as HTMLElement;
 
     this._btnEdit.addEventListener('click', () => {
-      const path = this.state.getState().currentPath;
+      const path = appStore.state.currentPath;
       if (path && this.isEditableTab(path)) this.enterEditMode();
     });
     this._btnSave.addEventListener('click', () => void this.save());
     this._btnCancel.addEventListener('click', () => {
-      const path = this.state.getState().currentPath;
+      const path = appStore.state.currentPath;
       if (path && this.isDirty(path) && !confirm('Discard unsaved changes?')) return;
       void this.exitEditMode({ discard: true });
     });
@@ -84,7 +83,7 @@ export class EditManager {
   }
 
   isDirty(path: string): boolean {
-    return this.state.getState().dirtyPaths.has(path);
+    return appStore.state.dirtyPaths.has(path);
   }
 
   isEditMode(): boolean {
@@ -107,12 +106,12 @@ export class EditManager {
   }
 
   enterEditMode(): void {
-    const { currentPath, viewMode } = this.state.getState();
+    const { currentPath, viewMode } = appStore.state;
     if (!currentPath || this._active) return;
 
     this._active = true;
     this._activeMode = viewMode;
-    this.state.setState({ isEditing: true });
+    appStore.setState((s) => ({ ...s, isEditing: true }));
     this._viewModeToggle?.disableToggle();
     this._toggleToolbar(true);
 
@@ -137,7 +136,7 @@ export class EditManager {
 
   async exitEditMode(opts?: { discard?: boolean }): Promise<void> {
     if (!this._active) return;
-    const path = this.state.getState().currentPath;
+    const path = appStore.state.currentPath;
 
     if (this._activeMode === 'rendered' && this._wysiwygSession) {
       exitWysiwygEdit(this._contentEl, this._wysiwygSession, opts?.discard ?? false);
@@ -169,13 +168,13 @@ export class EditManager {
     this._activeMode = null;
     this._rawEditor = null;
     this._wysiwygSession = null;
-    this.state.setState({ isEditing: false });
+    appStore.setState((s) => ({ ...s, isEditing: false }));
     this._viewModeToggle?.enableToggle();
     this._toggleToolbar(false);
   }
 
   async save(): Promise<void> {
-    const path = this.state.getState().currentPath;
+    const path = appStore.state.currentPath;
     if (!path) return;
 
     const content = this._activeMode === 'rendered' ? turndownService.turndown(this._contentEl.innerHTML) : this._rawEditor?.getDoc() ?? '';
@@ -203,7 +202,7 @@ export class EditManager {
 
   private async _resolveConflict(choice: 'overwrite' | 'reload' | 'cancel'): Promise<void> {
     this._conflictModal.classList.add('hidden');
-    const path = this.state.getState().currentPath;
+    const path = appStore.state.currentPath;
     if (!path) return;
 
     if (choice === 'cancel') return;
@@ -232,12 +231,16 @@ export class EditManager {
   }
 
   private _markDirty(path: string): void {
-    this.state.getState().dirtyPaths.add(path);
+    appStore.setState((s) => ({ ...s, dirtyPaths: new Set([...s.dirtyPaths, path]) }));
     this._findTabEl(path)?.classList.add('is-dirty');
   }
 
   private _clearDirty(path: string): void {
-    this.state.getState().dirtyPaths.delete(path);
+    appStore.setState((s) => {
+      const d = new Set(s.dirtyPaths);
+      d.delete(path);
+      return { ...s, dirtyPaths: d };
+    });
     this._findTabEl(path)?.classList.remove('is-dirty');
   }
 
