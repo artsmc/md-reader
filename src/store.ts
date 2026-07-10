@@ -9,15 +9,9 @@
  */
 
 import { Store } from '@tanstack/store';
+import { SidebarLayoutState, defaultSidebarLayout } from './sectionRegistry';
 
 export type ViewMode = 'raw' | 'rendered';
-
-/**
- * Placeholder for sidebar-layout-preferences feature.
- * When that spec lands, replace this type with `SidebarLayoutState`
- * imported from `./sectionRegistry`.
- */
-export type SidebarLayoutPlaceholder = Record<string, unknown>;
 
 /** In-memory application state shape. */
 export interface AppState {
@@ -36,8 +30,8 @@ export interface AppState {
   isEditing: boolean;
   /** Paths with unsaved edits (Phase 18). Transient - NOT persisted (never serialized to localStorage). */
   dirtyPaths: Set<string>;
-  /** Persisted placeholder for sidebar-layout-preferences. null until that feature is implemented. */
-  sidebarLayout: SidebarLayoutPlaceholder | null;
+  /** Persisted sidebar section layout (sidebar-layout-preferences). */
+  sidebarLayout: SidebarLayoutState | null;
 }
 
 /** Shape written to / read from localStorage (Sets become arrays). */
@@ -50,7 +44,7 @@ export interface PersistedState {
   search?: string;
   scrollPositions?: Record<string, number>;
   rootDir?: string;
-  sidebarLayout?: SidebarLayoutPlaceholder | null;
+  sidebarLayout?: SidebarLayoutState | null;
 }
 
 export const STORAGE_KEY = 'md-reader-state';
@@ -68,7 +62,7 @@ function createDefaultState(): AppState {
     rootDir: '',
     isEditing: false,
     dirtyPaths: new Set<string>(),
-    sidebarLayout: null,
+    sidebarLayout: defaultSidebarLayout(),
   };
 }
 
