@@ -2521,7 +2521,7 @@ button:disabled {
   min-width: 120px;
   flex-shrink: 0;
   background: var(--surface-1);
-  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);   /* rightmost column; divider sits on its left edge */
   overflow-y: auto;
   display: flex;
   flex-direction: column;

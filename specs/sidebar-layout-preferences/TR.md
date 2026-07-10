@@ -389,14 +389,22 @@ The collapsed strip width (e.g. 28 px, showing only the toggle button) is define
 
 ### 5.1 New elements in `#layout`
 
-Add two elements between `#sidebar` and `#main`:
+**Layout order correction (2026-07-10):** the secondary column is the rightmost (tertiary)
+panel — left-to-right order is `#sidebar` → `#main` → `#column-divider` → `#secondary-column`.
+It is NOT sandwiched between `#sidebar` and `#main`. Since `#layout` is `display:flex`, DOM
+order is visual order.
+
+Add two elements immediately after the closing `</div>` of `#main`, as the last two children
+of `#layout`:
 
 ```html
 <div id="column-divider" class="hidden"></div>
 <div id="secondary-column" class="hidden"></div>
 ```
 
-The initial `hidden` class is correct — both are invisible until sections are popped into the secondary column.
+The initial `hidden` class is correct — both are invisible until sections are popped into the
+secondary column. `#secondary-column` uses `border-left` (not `border-right`) since it is now
+the rightmost column and the divider sits on its left edge.
 
 ### 5.2 New element in `#sidebar`
 

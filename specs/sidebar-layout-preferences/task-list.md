@@ -194,11 +194,16 @@ releasing commits and persists the width (check localStorage after drag).
   into the `.sidebar-section` wrapper inside `#sections-primary`. Removing it from HTML
   would break `requireEl('tree')` at the top of `app.ts`.
 
-- Add after the closing `</div>` of `#sidebar` and before `<div id="main">`:
+- **Layout order correction (2026-07-10, applied post-hoc after Task 8 originally landed):**
+  the secondary column is the rightmost (tertiary) panel, not sandwiched between `#sidebar`
+  and `#main`. Add these two elements as the LAST two children of `#layout`, immediately
+  after the closing `</div>` of `#main`:
   ```html
   <div id="column-divider" class="hidden"></div>
   <div id="secondary-column" class="hidden"></div>
   ```
+  DOM order = visual order (`#layout` is `display:flex`), so left-to-right is
+  `#sidebar` → `#main` → `#column-divider` → `#secondary-column`.
 
 **References:** TR.md §5, §7.2
 

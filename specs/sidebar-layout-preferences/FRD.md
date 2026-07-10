@@ -65,7 +65,7 @@ To **return a section to the primary sidebar**, the user drags its handle from t
 
 ### 4.3 Secondary Column Layout
 
-The secondary column appears as a **vertically-scrolling panel** between the primary sidebar and the main content area. Its width is user-adjustable via a thin (~5 px) **resize divider** on its right edge. Dragging the divider left/right resizes the column; the main content area takes the remaining width.
+The secondary column appears as a **vertically-scrolling panel to the right of the main content area** — the layout order left-to-right is primary sidebar → main content → secondary column, i.e. the secondary column is the rightmost (tertiary) panel, not sandwiched between the sidebar and main content. Its width is user-adjustable via a thin (~5 px) **resize divider** on its left edge (between it and the main content area). Dragging the divider left/right resizes the column; the main content area takes the remaining width.
 
 A **collapse/expand toggle button** sits in the secondary column's top bar. When collapsed, the column shrinks to a narrow strip (showing only the toggle button) and section content is hidden; the section assignments are unchanged in persisted state. Expanding restores the column to its last saved width.
 
