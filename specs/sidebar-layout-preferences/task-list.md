@@ -104,8 +104,11 @@ in `.sections-primary` in the DOM.
   store `this._draggedId`.
 - `dragover`: call `e.preventDefault()`, compute mid-Y, add `drop-above` or `drop-below`
   class to the wrapper, clear those classes from all other wrappers.
-- `drop` on a section wrapper: prevent default, compute above/below, recompute `order` values
-  for all sections in the same column (insert dragged before or after target):
+- `drop` on a section wrapper: prevent default, **call `e.stopPropagation()`** (the wrapper is a
+  DOM child of `primaryContainer`/`secondaryContainer`, so without this the drop also bubbles to
+  the container-level cross-column handler from Task 5 and corrupts sibling order), compute
+  above/below, recompute `order` values for all sections in the same column (insert dragged
+  before or after target):
   ```typescript
   appStore.setState(s => ({ ...s, sidebarLayout: newLayout }));
   applyLayout();
@@ -150,7 +153,10 @@ inside it. Drag it back to primary — secondary column hides.
 - In constructor, create and append the `.secondary-column-header` with
   `#secondary-column-collapse-btn` into `columnEl`.
 - Implement `show(widthPx, collapsed)`: remove `hidden` from `columnEl` and `dividerEl`;
-  set `columnEl.style.width = widthPx + 'px'`; apply `secondary-collapsed` class if `collapsed`.
+  apply `secondary-collapsed` class if `collapsed`. **Only set `columnEl.style.width = widthPx + 'px'`
+  when `collapsed` is false** — if `collapsed` is true, leave inline `style.width` unset so the
+  `.secondary-collapsed` CSS rule (`width: 28px`) applies. Setting inline width unconditionally
+  would win over the class and break a persisted collapsed layout on reload (see TR.md §4.1).
 - Implement `hide()`: add `hidden` to `columnEl` and `dividerEl`; clear `style.width`.
 - Implement `setCollapsed(collapsed)` and the collapse button click handler (see TR.md §4.3).
 - Implement `isVisible()`.
@@ -268,6 +274,10 @@ proceeding to the quality gate.
 - **AC-08:** Remove last section from secondary → secondary column strip disappears entirely.
 - **AC-09:** Reload with non-default layout → sections appear in correct columns and order
   without visible flash.
+- **AC-10:** Register a temporary 4th dummy section (e.g. `registry.register({ id: 'test-panel', ... })`)
+  in a scratch branch and confirm it appears with a working drag handle, reorders, and pops
+  out to the secondary column with zero changes to `sectionRegistry.ts`, `secondaryColumn.ts`,
+  or `public/style.css` beyond the one `register()` call. Revert the scratch change afterward.
 - **AC-11:** Outline toolbar toggle hides/shows the outline panel regardless of which
   column it is in.
 - **AC-12:** Quality gate from Task 11 already passed.

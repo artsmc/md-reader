@@ -235,6 +235,9 @@ Clear indicators on all other wrappers
 **On each `.sidebar-section` wrapper — `drop`:**
 ```
 e.preventDefault()
+e.stopPropagation()   // required: wrapper is a DOM child of primaryContainer/secondaryContainer,
+                       // so an unhandled drop here would also fire the container's cross-column
+                       // drop handler (Task 5) and corrupt sibling order
 targetId = wrapper.dataset.sectionId
 draggedId = this._draggedId
 if draggedId === targetId → return (dropped on self)
@@ -311,7 +314,13 @@ export class SecondaryColumnManager {
     onCollapsedChange: (collapsed: boolean) => void,  // called on toggle
   )
 
-  /** Show the column at the given pixel width. */
+  /**
+   * Show the column at the given pixel width. If `collapsed` is true, do NOT set an
+   * inline width — only add `.secondary-collapsed` and let CSS own the collapsed width.
+   * Setting inline `style.width` unconditionally here would win specificity over the
+   * `.secondary-collapsed` class's `width: 28px` rule, so a persisted
+   * `secondaryColumnCollapsed: true` layout would incorrectly render full-width on reload.
+   */
   show(widthPx: number, collapsed: boolean): void
 
   /** Hide the column entirely (zero sections assigned). */
