@@ -26,7 +26,7 @@ import { SuggestMenuManager } from './suggestMenu';
 import { TabContextMenuManager } from './tabContextMenu';
 import { ContextMenuManager } from './contextMenu';
 import { ThemeManager } from './themeManager';
-import { expandAncestors, animateHeightToggle, copyToClipboard } from './domHelpers';
+import { expandAncestors, animateHeightToggle, copyToClipboard, copySvgAsPng, copySvgAsJpeg } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
 
 interface TreeNode {
@@ -274,6 +274,10 @@ const folderContextMenu = new ContextMenuManager('folder-context-menu');
 // Right-click menu for markdown file rows in the tree (Rename / Copy
 // Relative Path / Copy Root Path) - not offered for .html tree entries.
 const fileContextMenu = new ContextMenuManager('file-context-menu');
+
+// Right-click menu for rendered diagrams (mermaid/graphviz/d2 wraps) - Copy
+// as PNG / Copy as JPEG.
+const diagramContextMenu = new ContextMenuManager('diagram-context-menu');
 
 const copyPopover = new CopyPopoverManager(
   state,
@@ -930,6 +934,16 @@ function wireDiagramLightbox(root: HTMLElement): void {
     wrap.addEventListener('click', () => {
       const svg = wrap.querySelector('svg');
       if (svg) openLightbox(svg);
+    });
+
+    wrap.addEventListener('contextmenu', (e) => {
+      const svg = wrap.querySelector<SVGSVGElement>('svg');
+      if (!svg) return;
+      e.preventDefault();
+      diagramContextMenu.open(e.clientX, e.clientY, [
+        { label: 'Copy as PNG', onClick: () => void copySvgAsPng(svg) },
+        { label: 'Copy as JPEG', onClick: () => void copySvgAsJpeg(svg) },
+      ]);
     });
   });
 }

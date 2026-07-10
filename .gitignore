@@ -6,3 +6,4 @@ ai-service/logs/
 data/
 logs/
 server.log
+job-queue/

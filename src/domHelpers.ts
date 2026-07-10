@@ -209,6 +209,127 @@ export async function copyToClipboard(text: string): Promise<void> {
   textarea.remove();
 }
 
+const IMAGE_EXPORT_SCALE = 3;
+const IMAGE_EXPORT_MAX_DIMENSION = 6000;
+const JPEG_EXPORT_QUALITY = 0.92;
+const JPEG_FALLBACK_BACKGROUND = '#ffffff';
+/** Presentation properties resolved from the live SVG so var(--theme-token) colors (beautiful-mermaid) and stylesheet-driven classes (stock mermaid) both survive detaching the clone into a standalone document. */
+const IMAGE_EXPORT_COLOR_PROPS = ['fill', 'stroke', 'stop-color', 'color'] as const;
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Failed to load SVG for image export'));
+    img.src = src;
+  });
+}
+
+/**
+ * Bakes every element's live computed fill/stroke/etc. into attributes on the
+ * matching clone element. `original` and `clone` must have identical
+ * structure (clone is a cloneNode(true) of original), so a flat
+ * querySelectorAll('*') walk of both lines up by index.
+ */
+function inlineComputedColors(original: SVGElement, clone: SVGElement): void {
+  const origEls = [original, ...Array.from(original.querySelectorAll('*'))];
+  const cloneEls = [clone, ...Array.from(clone.querySelectorAll('*'))];
+  origEls.forEach((origEl, i) => {
+    const cloneEl = cloneEls[i];
+    if (!cloneEl) return;
+    const computed = getComputedStyle(origEl);
+    for (const prop of IMAGE_EXPORT_COLOR_PROPS) {
+      const value = computed.getPropertyValue(prop);
+      if (value) cloneEl.setAttribute(prop, value);
+    }
+  });
+}
+
+/**
+ * Rasterizes a rendered diagram SVG (mermaid/graphviz/d2) onto a canvas.
+ * Colors are baked from computed style before serializing (see
+ * inlineComputedColors) since a detached SVG has no access to this page's
+ * CSS custom properties or stylesheet. Rendered at `IMAGE_EXPORT_SCALE`x the
+ * on-screen size (clamped to `IMAGE_EXPORT_MAX_DIMENSION`px per side) for a
+ * crisp paste target. `backgroundColor`, when given, is painted first - JPEG
+ * has no alpha channel, so callers exporting to JPEG must supply one or
+ * transparent regions render black.
+ */
+async function rasterizeSvg(svg: SVGSVGElement, backgroundColor?: string): Promise<HTMLCanvasElement> {
+  const rect = svg.getBoundingClientRect();
+  const width = Math.max(1, Math.ceil(rect.width));
+  const height = Math.max(1, Math.ceil(rect.height));
+  const scale = Math.min(IMAGE_EXPORT_SCALE, IMAGE_EXPORT_MAX_DIMENSION / Math.max(width, height));
+
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  inlineComputedColors(svg, clone);
+  clone.setAttribute('width', String(width));
+  clone.setAttribute('height', String(height));
+  if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+
+  const svgString = new XMLSerializer().serializeToString(clone);
+  const url = URL.createObjectURL(new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' }));
+
+  try {
+    const img = await loadImage(url);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable');
+    if (backgroundColor) {
+      ctx.fillStyle = backgroundColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Writes `canvas` to the clipboard as `mimeType`, falling back to
+ * `image/png` when the browser's Clipboard API doesn't accept that type for
+ * images. Chromium's `navigator.clipboard.write` only ever accepts
+ * `image/png` for image data - `ClipboardItem.supports('image/jpeg')` is
+ * `false` there - so an unguarded `image/jpeg` write rejects silently
+ * (nothing surfaces the rejection, so the clipboard just keeps whatever was
+ * copied last, which looks like the action did nothing). Falling back to
+ * PNG bytes still delivers the caller's real goal (an opaque, no-alpha
+ * image) even though the clipboard's underlying encoding isn't JPEG.
+ */
+async function canvasToClipboard(canvas: HTMLCanvasElement, mimeType: string, quality?: number): Promise<void> {
+  const writable =
+    typeof ClipboardItem.supports !== 'function' || ClipboardItem.supports(mimeType) ? mimeType : 'image/png';
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, writable, writable === mimeType ? quality : undefined)
+  );
+  if (!blob) throw new Error(`${writable} encoding failed`);
+  await navigator.clipboard.write([new ClipboardItem({ [writable]: blob })]);
+}
+
+/** Copies a rendered diagram SVG to the clipboard as a PNG (see rasterizeSvg). */
+export async function copySvgAsPng(svg: SVGSVGElement): Promise<void> {
+  const canvas = await rasterizeSvg(svg);
+  await canvasToClipboard(canvas, 'image/png');
+}
+
+/**
+ * Copies a rendered diagram SVG to the clipboard as an opaque, JPEG-style
+ * flattened image. JPEG has no alpha channel, so the diagram's backdrop (its
+ * wrap element's computed background-color) is painted in first, falling
+ * back to white when that backdrop is itself transparent. See
+ * canvasToClipboard for why the bytes that actually land on the clipboard
+ * may end up PNG-encoded despite the name.
+ */
+export async function copySvgAsJpeg(svg: SVGSVGElement): Promise<void> {
+  const backdrop = svg.parentElement ? getComputedStyle(svg.parentElement).backgroundColor : '';
+  const isTransparent = !backdrop || backdrop === 'transparent' || backdrop === 'rgba(0, 0, 0, 0)';
+  const canvas = await rasterizeSvg(svg, isTransparent ? JPEG_FALLBACK_BACKGROUND : backdrop);
+  await canvasToClipboard(canvas, 'image/jpeg', JPEG_EXPORT_QUALITY);
+}
+
 /**
  * Recursively shows/hides the children of a rendered `.tree-list` element by
  * `query` (expected pre-trimmed and lowercased). A file matches when its
