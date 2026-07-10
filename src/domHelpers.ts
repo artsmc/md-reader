@@ -398,6 +398,64 @@ export function reorderByDrop<T extends { id: string; order: number }>(
 }
 
 /**
+ * Moves `draggedId` from its current column to `targetColumn`, appending it
+ * at the end of the target column (order = max target order + 1, or 0 if the
+ * target column is empty), and renumbers the source column 0..n-1 to remove
+ * the gap left behind. Items in neither column, and items already in
+ * `targetColumn`, are returned unchanged (aside from the moved item itself).
+ * Returns `allItems` unchanged (same reference) if `draggedId` isn't found or
+ * is already in `targetColumn` - callers can use this to skip a no-op state
+ * update. Generic over the column type so this stays free of any
+ * sectionRegistry.ts import (which itself imports domHelpers.ts, so a
+ * reverse import would cycle).
+ */
+export function moveToColumn<C extends string, T extends { id: string; column: C; order: number }>(
+  allItems: T[],
+  draggedId: string,
+  targetColumn: C
+): T[] {
+  const dragged = allItems.find((item) => item.id === draggedId);
+  if (!dragged || dragged.column === targetColumn) return allItems;
+
+  const sourceColumn = dragged.column;
+  const targetSiblings = allItems.filter((item) => item.column === targetColumn);
+  const nextOrder = targetSiblings.length > 0 ? Math.max(...targetSiblings.map((item) => item.order)) + 1 : 0;
+
+  const sourceRemaining = allItems
+    .filter((item) => item.column === sourceColumn && item.id !== draggedId)
+    .sort((a, b) => a.order - b.order);
+  const sourceOrderById = new Map(sourceRemaining.map((item, index) => [item.id, index]));
+
+  return allItems.map((item) => {
+    if (item.id === draggedId) return { ...item, column: targetColumn, order: nextOrder };
+    if (item.column === sourceColumn) return { ...item, order: sourceOrderById.get(item.id) as number };
+    return item;
+  });
+}
+
+/**
+ * Splits `sections` into ordered id arrays per column, keeping only ids
+ * present in `knownIds` (registered-but-not-yet-in-layout ids are the
+ * caller's problem, e.g. defaulted to primary). Generic over the column type
+ * for the same reverse-import reason as `moveToColumn`.
+ */
+export function splitByColumn<C extends string, T extends { id: string; column: C; order: number }>(
+  sections: T[],
+  knownIds: Set<string>,
+  secondaryColumn: C
+): { primaryIds: string[]; secondaryIds: string[] } {
+  const primary: T[] = [];
+  const secondary: T[] = [];
+  for (const entry of sections) {
+    if (!knownIds.has(entry.id)) continue;
+    (entry.column === secondaryColumn ? secondary : primary).push(entry);
+  }
+  primary.sort((a, b) => a.order - b.order);
+  secondary.sort((a, b) => a.order - b.order);
+  return { primaryIds: primary.map((e) => e.id), secondaryIds: secondary.map((e) => e.id) };
+}
+
+/**
  * Expands every ancestor directory of `filePath` in the sidebar tree - used
  * when jumping to a file via an in-document link or a content search result.
  * Adds each ancestor to `expandedPaths` (the caller is responsible for

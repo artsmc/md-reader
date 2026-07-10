@@ -1,14 +1,10 @@
 /**
  * sectionRegistry.ts - Sidebar section layout types, defaults, and registry.
- *
- * Task 3 scope: SectionRegistryManager class (registration + layout
- * application only). Drag-and-drop event wiring lands in Tasks 4-5.
- *
- * See specs/sidebar-layout-preferences/TR.md §2.1, §2.4, §3.1-3.3.
+ * See specs/sidebar-layout-preferences/TR.md §2.1, §2.4, §3.1-3.4.
  */
 
 import { appStore } from './store';
-import { isAboveMidpoint, reorderByDrop } from './domHelpers';
+import { isAboveMidpoint, reorderByDrop, moveToColumn, splitByColumn } from './domHelpers';
 
 export type SectionColumn = 'primary' | 'secondary';
 
@@ -44,12 +40,9 @@ export interface SectionDefinition {
 }
 
 /**
- * Owns sidebar section DOM wrappers and their placement into the primary /
- * secondary layout containers, per the persisted SidebarLayoutState.
- *
- * Registration + layout application only in this task; drag-and-drop event
- * wiring (dragstart/dragover/drop/dragend, cross-column moves) lands in
- * Tasks 4 and 5.
+ * Owns sidebar section DOM wrappers, their placement into the primary /
+ * secondary layout containers per the persisted SidebarLayoutState, and the
+ * drag-and-drop wiring for both intra-column reorder and cross-column moves.
  */
 export class SectionRegistryManager {
   private readonly primaryContainer: HTMLElement;
@@ -65,6 +58,33 @@ export class SectionRegistryManager {
   constructor(primaryContainer: HTMLElement, secondaryContainer: HTMLElement) {
     this.primaryContainer = primaryContainer;
     this.secondaryContainer = secondaryContainer;
+    this.wireContainerDrop(this.primaryContainer, this.secondaryContainer, 'primary');
+    this.wireContainerDrop(this.secondaryContainer, this.primaryContainer, 'secondary');
+  }
+
+  /**
+   * Wires cross-column drop support on `container`: dragover highlights it
+   * and un-highlights `other`; drop moves the dragged section into `column`
+   * (a no-op if it's already there, e.g. the drag ended over a child
+   * wrapper - see the wrapper `drop` handler's stopPropagation note).
+   */
+  private wireContainerDrop(container: HTMLElement, other: HTMLElement, column: SectionColumn): void {
+    container.addEventListener('dragover', (e: DragEvent) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      container.classList.add('drop-target-active');
+      other.classList.remove('drop-target-active');
+    });
+
+    container.addEventListener('drop', (e: DragEvent) => {
+      e.preventDefault();
+      container.classList.remove('drop-target-active');
+      const layout = appStore.state.sidebarLayout;
+      const draggedId = this._draggedId;
+      if (!layout || !draggedId) return;
+      const newSections = moveToColumn(layout.sections, draggedId, column);
+      if (newSections !== layout.sections) this.persist(layout, newSections);
+    });
   }
 
   /** Register a section. Wraps element in .sidebar-section chrome, applies current layout. */
@@ -100,25 +120,23 @@ export class SectionRegistryManager {
     dragHandle.addEventListener('dragend', () => {
       this._draggedId = null;
       this.clearDropIndicators();
+      this.primaryContainer.classList.remove('drop-target-active');
+      this.secondaryContainer.classList.remove('drop-target-active');
     });
 
     wrapper.addEventListener('dragover', (e: DragEvent) => {
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
       const above = isAboveMidpoint(wrapper, e.clientY);
-      for (const other of this.wrappers.values()) {
-        if (other === wrapper) continue;
-        other.classList.remove('drop-above', 'drop-below');
-      }
+      this.clearDropIndicators();
       wrapper.classList.toggle('drop-above', above);
       wrapper.classList.toggle('drop-below', !above);
     });
 
     wrapper.addEventListener('drop', (e: DragEvent) => {
       e.preventDefault();
-      e.stopPropagation(); // required: wrapper is a DOM child of primaryContainer/secondaryContainer;
-      // without this, the drop also bubbles to the container-level cross-column
-      // handler that Task 5 will add, corrupting sibling order
+      e.stopPropagation(); // wrapper is a child of primary/secondaryContainer - without this
+      // the drop also bubbles to the container-level cross-column handler, corrupting order
       const targetId = wrapper.dataset.sectionId;
       const draggedId = this._draggedId;
       this.clearDropIndicators();
@@ -146,8 +164,11 @@ export class SectionRegistryManager {
 
     const groupItems = layout.sections.filter((s) => s.column === targetEntry.column);
     const newSections = reorderByDrop(layout.sections, groupItems, draggedId, targetId, above);
-    if (!newSections) return;
+    if (newSections) this.persist(layout, newSections);
+  }
 
+  /** Commits `newSections` to the store, re-applies the layout, and notifies `onLayoutChange`. */
+  private persist(layout: SidebarLayoutState, newSections: SectionLayout[]): void {
     appStore.setState((s) => ({ ...s, sidebarLayout: { ...layout, sections: newSections } }));
     this.applyLayout();
     if (appStore.state.sidebarLayout) this.onLayoutChange?.(appStore.state.sidebarLayout);
@@ -157,39 +178,20 @@ export class SectionRegistryManager {
   applyLayout(): void {
     const layout = appStore.state.sidebarLayout;
     const known = new Set(this.wrappers.keys());
-    const placed = new Set<string>();
+    const { primaryIds, secondaryIds } = splitByColumn<SectionColumn, SectionLayout>(
+      layout?.sections ?? [],
+      known,
+      'secondary'
+    );
 
-    const primaryEntries: SectionLayout[] = [];
-    const secondaryEntries: SectionLayout[] = [];
-
-    if (layout) {
-      for (const entry of layout.sections) {
-        if (!known.has(entry.id)) continue;
-        placed.add(entry.id);
-        if (entry.column === 'secondary') {
-          secondaryEntries.push(entry);
-        } else {
-          primaryEntries.push(entry);
-        }
-      }
-    }
-
-    primaryEntries.sort((a, b) => a.order - b.order);
-    secondaryEntries.sort((a, b) => a.order - b.order);
-
-    for (const entry of primaryEntries) {
-      this.primaryContainer.appendChild(this.wrappers.get(entry.id) as HTMLElement);
-    }
-    for (const entry of secondaryEntries) {
-      this.secondaryContainer.appendChild(this.wrappers.get(entry.id) as HTMLElement);
-    }
+    for (const id of primaryIds) this.primaryContainer.appendChild(this.wrappers.get(id) as HTMLElement);
+    for (const id of secondaryIds) this.secondaryContainer.appendChild(this.wrappers.get(id) as HTMLElement);
 
     // Any registered section not present in the persisted layout defaults to
     // primary, appended last, in registration order.
+    const placed = new Set([...primaryIds, ...secondaryIds]);
     for (const [id, wrapper] of this.wrappers) {
-      if (!placed.has(id)) {
-        this.primaryContainer.appendChild(wrapper);
-      }
+      if (!placed.has(id)) this.primaryContainer.appendChild(wrapper);
     }
   }
 }
