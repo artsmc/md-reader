@@ -8,7 +8,8 @@
  * mermaid lightbox. See specs/FRS.md - "app.ts orchestrates all modules,
  * wires event listeners, calls init(); no module imports from app.ts."
  */
-import { StateManager } from './state';
+import { appStore } from './store';
+import { hydrateFromLocalStorage, initPersistence } from './storePersistence';
 import { FileManager } from './fileManager';
 import { RenderingEngine } from './rendering';
 import { ViewModeManager } from './viewModes';
@@ -94,7 +95,7 @@ const palette = new PaletteManager(document.body, (path) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       type: 'quick_open',
-      root: state.getState().rootDir,
+      root: appStore.state.rootDir,
       data: { path },
     }),
   });
@@ -112,10 +113,10 @@ chatToggleBtn.textContent = '\u{1F4AC}';
 toolbarActionClusterEl.appendChild(chatToggleBtn);
 const chat = new ChatManager(requireEl('chat-panel'), chatToggleBtn);
 
-const state = new StateManager();
-state.loadPersisted();
+hydrateFromLocalStorage();
+initPersistence();
 
-const fileManager = new FileManager(state);
+const fileManager = new FileManager();
 
 const adhocMgr = new AdhocManager(
   sidebarEl,
@@ -170,14 +171,14 @@ document.addEventListener('click', () => {
   hamburgerDropdown.classList.add('hidden');
 });
 
-const renderingEngine = new RenderingEngine(state);
-const viewModeManager = new ViewModeManager(state, renderingEngine);
+const renderingEngine = new RenderingEngine();
+const viewModeManager = new ViewModeManager(renderingEngine);
 
 // Phase 18: in-place editing. `reloadFileFromDisk` is injected as EditManager's
 // "Reload" conflict-resolution callback - a fresh, cache-bypassing GET /api/file
 // followed by a full re-render, since FileManager.openFile()/fetchAndCache()
 // would just return the (now-stale) cached content instead of hitting the network.
-const editManager = new EditManager(state, fileManager, reloadFileFromDisk);
+const editManager = new EditManager(fileManager, reloadFileFromDisk);
 editManager.setViewModeToggle(viewModeManager);
 
 async function reloadFileFromDisk(path: string): Promise<void> {
@@ -187,8 +188,8 @@ async function reloadFileFromDisk(path: string): Promise<void> {
     const data = (await res.json()) as { content: string; mtimeMs: number };
     fileManager.updateContent(path, data.content);
     fileManager.setMtime(path, data.mtimeMs);
-    if (state.getState().currentPath === path) {
-      state.setState({ currentRaw: data.content });
+    if (appStore.state.currentPath === path) {
+      appStore.setState((s) => ({ ...s, currentRaw: data.content }));
       await renderActiveFile();
     }
   } catch {
@@ -248,10 +249,10 @@ const backlinksManager = new BacklinksManager(backlinksContentEl, (path) => void
 const suggestEditManager = new SuggestEditManager({
   enterEditMode: () => editManager.enterEditMode(),
   markDirty: () => {
-    const p = state.getState().currentPath;
+    const p = appStore.state.currentPath;
     if (p) editManager.markDirtyForPath(p);
   },
-  getCurrentPath: () => state.getState().currentPath,
+  getCurrentPath: () => appStore.state.currentPath,
   getFileContent: (p) => fileManager.getContent(p) ?? undefined,
 });
 
@@ -280,12 +281,11 @@ const fileContextMenu = new ContextMenuManager('file-context-menu');
 const diagramContextMenu = new ContextMenuManager('diagram-context-menu');
 
 const copyPopover = new CopyPopoverManager(
-  state,
   { contentEl, scrollEl: mainEl },
   {
     onSelection: (markdown, range, path) => {
       suggestMenuManager.open(range, {
-        showAiActions: path !== null && state.getState().viewMode === 'rendered',
+        showAiActions: path !== null && appStore.state.viewMode === 'rendered',
         onCopy: () => copyToClipboard(markdown),
         onSelect: (instruction, mode) => {
           if (path) void suggestEditManager.trigger(markdown, range, path, instruction, mode);
@@ -303,14 +303,13 @@ const copyPopover = new CopyPopoverManager(
 // Seed FileManager's in-memory scroll map from whatever was persisted last
 // session, so getScrollPosition() has something to return before any tab
 // switch in *this* session would otherwise populate it.
-for (const [path, top] of Object.entries(state.getState().scrollPositions)) {
+for (const [path, top] of Object.entries(appStore.state.scrollPositions)) {
   fileManager.setScrollPosition(path, top);
 }
 
 /** Syncs FileManager's live scroll positions into state, then writes everything to localStorage. */
 function persistState(): void {
-  state.setState({ scrollPositions: fileManager.getAllScrollPositions() });
-  state.persist();
+  appStore.setState((s) => ({ ...s, scrollPositions: fileManager.getAllScrollPositions() }));
 }
 
 // Keeps the active tab's scroll position current even if the user reloads
@@ -320,7 +319,7 @@ let scrollPersistTimer: ReturnType<typeof setTimeout> | null = null;
 mainEl.addEventListener(
   'scroll',
   () => {
-    const { currentPath } = state.getState();
+    const { currentPath } = appStore.state;
     if (!currentPath) return;
     fileManager.setScrollPosition(currentPath, mainEl.scrollTop);
     if (scrollPersistTimer) clearTimeout(scrollPersistTimer);
@@ -373,11 +372,12 @@ const RENAME_ERRORS: Record<string, string> = {
  */
 function resetStateForRootChange(newRoot: string): void {
   fileManager.clearAll();
-  const { openTabs, currentPath, currentRaw } = state.getState();
+  const { openTabs, currentPath, currentRaw } = appStore.state;
   const survivingTabs = openTabs.filter((p) => FileManager.isAdhocPath(p));
   const survivingCurrentPath = currentPath && FileManager.isAdhocPath(currentPath) ? currentPath : null;
 
-  state.setState({
+  appStore.setState((s) => ({
+    ...s,
     rootDir: newRoot,
     openTabs: survivingTabs,
     currentPath: survivingCurrentPath,
@@ -392,7 +392,7 @@ function resetStateForRootChange(newRoot: string): void {
     // this is exactly the kind of state that must never survive a root
     // switch (unlike ad-hoc tabs, which deliberately do).
     dirtyPaths: new Set<string>(),
-  });
+  }));
   editManager.syncEditButtonState(survivingCurrentPath);
   searchEl.value = '';
   document.querySelectorAll('.tree-label.active').forEach((el) => el.classList.remove('active'));
@@ -435,7 +435,7 @@ type RootSwitchResult = { ok: true; root: string } | { ok: false; error: string 
 async function performRootSwitch(newRoot: string): Promise<RootSwitchResult> {
   // Phase 18: a root switch implicitly navigates away from every open tab -
   // guard it exactly like openFile()'s single-file navigation guard.
-  const currentPath = state.getState().currentPath;
+  const currentPath = appStore.state.currentPath;
   if (currentPath && editManager.isDirty(currentPath)) {
     if (!confirm('Discard unsaved changes?')) return { ok: false, error: 'cancelled' };
     await editManager.exitEditMode({ discard: true });
@@ -522,10 +522,10 @@ async function renameFile(oldPath: string, currentName: string): Promise<void> {
       return;
     }
 
-    const { openTabs } = state.getState();
+    const { openTabs } = appStore.state;
     const wasOpen = openTabs.includes(oldPath);
     if (wasOpen) {
-      if (editManager.isEditMode() && state.getState().currentPath === oldPath) {
+      if (editManager.isEditMode() && appStore.state.currentPath === oldPath) {
         await editManager.exitEditMode({ discard: true });
       }
       closeTab(oldPath);
@@ -542,7 +542,7 @@ async function renameFile(oldPath: string, currentName: string): Promise<void> {
 function renderTree(nodes: TreeNode[], container: HTMLElement): void {
   const list = document.createElement('div');
   list.className = 'tree-list';
-  const { expandedPaths } = state.getState();
+  const { expandedPaths } = appStore.state;
 
   for (const node of nodes) {
     if (node.type === 'dir') {
@@ -562,8 +562,12 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
       label.addEventListener('click', () => {
         const wasCollapsed = childrenWrap.classList.contains('collapsed');
         animateHeightToggle(childrenWrap, wasCollapsed, 'collapsed');
-        if (wasCollapsed) expandedPaths.add(node.path);
-        else expandedPaths.delete(node.path);
+        appStore.setState((s) => {
+          const expandedPaths = new Set(s.expandedPaths);
+          if (wasCollapsed) expandedPaths.add(node.path);
+          else expandedPaths.delete(node.path);
+          return { ...s, expandedPaths };
+        });
         persistState();
       });
 
@@ -613,13 +617,13 @@ function renderTree(nodes: TreeNode[], container: HTMLElement): void {
 
 function applyTreeFilters(): void {
   treeEl.replaceChildren();
-  const { hiddenFolders } = state.getState();
+  const { hiddenFolders } = appStore.state;
   const visible = (lastTreeJson?.tree ?? []).filter((n) => !hiddenFolders.has(n.path));
   renderTree(visible, treeEl);
 }
 
 function reapplySearchAndActive(): void {
-  const { search, currentPath } = state.getState();
+  const { search, currentPath } = appStore.state;
   if (search.trim()) searchManager.filterTree(search);
   if (currentPath) setActiveLabel(currentPath);
 }
@@ -627,7 +631,7 @@ function reapplySearchAndActive(): void {
 function renderFolderFilterPanel(): void {
   folderFilterListEl.replaceChildren();
   if (!lastTreeJson) return;
-  const { hiddenFolders } = state.getState();
+  const { hiddenFolders } = appStore.state;
 
   for (const node of lastTreeJson.tree) {
     if (node.type !== 'dir') continue;
@@ -645,8 +649,12 @@ function renderFolderFilterPanel(): void {
     label.textContent = node.name;
 
     checkbox.addEventListener('change', () => {
-      if (checkbox.checked) hiddenFolders.delete(node.path);
-      else hiddenFolders.add(node.path);
+      appStore.setState((s) => {
+        const hiddenFolders = new Set(s.hiddenFolders);
+        if (checkbox.checked) hiddenFolders.delete(node.path);
+        else hiddenFolders.add(node.path);
+        return { ...s, hiddenFolders };
+      });
       persistState();
       applyTreeFilters();
       reapplySearchAndActive();
@@ -750,7 +758,7 @@ document.addEventListener('click', (e) => {
 });
 
 requireEl('filter-select-all').addEventListener('click', () => {
-  state.getState().hiddenFolders.clear();
+  appStore.setState((s) => ({ ...s, hiddenFolders: new Set<string>() }));
   persistState();
   applyTreeFilters();
   reapplySearchAndActive();
@@ -759,10 +767,14 @@ requireEl('filter-select-all').addEventListener('click', () => {
 
 requireEl('filter-select-none').addEventListener('click', () => {
   if (!lastTreeJson) return;
-  const { hiddenFolders } = state.getState();
-  for (const node of lastTreeJson.tree) {
-    if (node.type === 'dir') hiddenFolders.add(node.path);
-  }
+  const tree = lastTreeJson.tree;
+  appStore.setState((s) => {
+    const hiddenFolders = new Set(s.hiddenFolders);
+    for (const node of tree) {
+      if (node.type === 'dir') hiddenFolders.add(node.path);
+    }
+    return { ...s, hiddenFolders };
+  });
   persistState();
   applyTreeFilters();
   reapplySearchAndActive();
@@ -778,7 +790,7 @@ themeManager.init(requireEl('theme-toggle') as HTMLButtonElement);
 
 function renderTabs(): void {
   tabbarEl.replaceChildren();
-  const { openTabs, currentPath, dirtyPaths } = state.getState();
+  const { openTabs, currentPath, dirtyPaths } = appStore.state;
   if (openTabs.length === 0) {
     tabbarEl.classList.add('hidden');
     return;
@@ -817,7 +829,7 @@ function renderTabs(): void {
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (dirtyPaths.has(path) && !confirm('Discard unsaved changes?')) return;
-      if (editManager.isEditMode() && state.getState().currentPath === path) void editManager.exitEditMode({ discard: true });
+      if (editManager.isEditMode() && appStore.state.currentPath === path) void editManager.exitEditMode({ discard: true });
       closeTab(path);
     });
 
@@ -849,7 +861,7 @@ function renderTabs(): void {
  */
 async function closeTabs(paths: string[]): Promise<void> {
   if (paths.length === 0) return;
-  const { dirtyPaths, currentPath } = state.getState();
+  const { dirtyPaths, currentPath } = appStore.state;
   if (paths.some((p) => dirtyPaths.has(p)) && !confirm('Discard unsaved changes?')) return;
   if (currentPath && paths.includes(currentPath) && editManager.isEditMode()) {
     await editManager.exitEditMode({ discard: true });
@@ -858,9 +870,9 @@ async function closeTabs(paths: string[]): Promise<void> {
 }
 
 function closeTab(path: string): void {
-  const wasActive = state.getState().currentPath === path;
+  const wasActive = appStore.state.currentPath === path;
   fileManager.closeTab(path);
-  const { currentPath } = state.getState();
+  const { currentPath } = appStore.state;
 
   if (wasActive) {
     if (currentPath === null) {
@@ -912,7 +924,7 @@ async function removeAdhocTab(path: string): Promise<void> {
  * the previous state never survives.
  */
 function updateOutline(): void {
-  const { viewMode } = state.getState();
+  const { viewMode } = appStore.state;
   outlineManager.clear();
 
   if (viewMode === 'raw') {
@@ -1002,7 +1014,7 @@ function renderAdhocHtmlFile(_path: string, content: string): void {
 }
 
 async function renderActiveFile(): Promise<void> {
-  const { currentPath, currentRaw, viewMode } = state.getState();
+  const { currentPath, currentRaw, viewMode } = appStore.state;
   placeholderEl.style.display = 'none';
   contentEl.style.display = 'block';
   suggestMenuManager.close();
@@ -1092,7 +1104,7 @@ async function openFile(path: string): Promise<void> {
   // (rather than wrapping every caller - tree clicks, tab clicks, palette,
   // in-doc links, all ultimately call openFile()) since this is the one
   // function every navigation path already funnels through.
-  const previousPath = state.getState().currentPath;
+  const previousPath = appStore.state.currentPath;
   if (previousPath && previousPath !== path && editManager.isDirty(previousPath)) {
     if (!confirm('Discard unsaved changes?')) return;
     await editManager.exitEditMode({ discard: true });
@@ -1101,7 +1113,7 @@ async function openFile(path: string): Promise<void> {
   const previousScrollTop = mainEl.scrollTop;
   await fileManager.openFile(path, previousScrollTop);
 
-  const { currentPath } = state.getState();
+  const { currentPath } = appStore.state;
   if (currentPath) {
     toolbarPathEl.textContent = currentPath;
     toolbarEl.classList.remove('hidden');
@@ -1126,7 +1138,7 @@ async function openAdhocTab(
   content: string,
   _fileType: 'md' | 'html',
 ): Promise<void> {
-  const previousPath = state.getState().currentPath;
+  const previousPath = appStore.state.currentPath;
   if (previousPath && editManager.isDirty(previousPath)) {
     if (!confirm('Discard unsaved changes?')) return;
     await editManager.exitEditMode({ discard: true });
@@ -1134,7 +1146,7 @@ async function openAdhocTab(
 
   const path = `adhoc:${id}/${filename}`;
   fileManager.openAdhocFile(path, content, mainEl.scrollTop);
-  const { currentPath } = state.getState();
+  const { currentPath } = appStore.state;
   if (currentPath) {
     toolbarPathEl.textContent = currentPath;
     toolbarEl.classList.remove('hidden');
@@ -1151,7 +1163,7 @@ async function openAdhocTab(
  * caller omit it and get today's exact behavior).
  */
 async function navigateToFile(path: string, root?: string): Promise<void> {
-  if (root && root !== state.getState().rootDir) {
+  if (root && root !== appStore.state.rootDir) {
     const result = await performRootSwitch(root);
     if (!result.ok) {
       // 'cancelled' means the user declined the unsaved-changes prompt - a
@@ -1167,14 +1179,19 @@ async function navigateToFile(path: string, root?: string): Promise<void> {
     }
   }
 
-  const { hiddenFolders, expandedPaths } = state.getState();
   const topLevel = path.split('/')[0];
-  if (hiddenFolders.has(topLevel)) {
-    hiddenFolders.delete(topLevel);
+  if (appStore.state.hiddenFolders.has(topLevel)) {
+    appStore.setState((s) => {
+      const hiddenFolders = new Set(s.hiddenFolders);
+      hiddenFolders.delete(topLevel);
+      return { ...s, hiddenFolders };
+    });
     applyTreeFilters();
     renderFolderFilterPanel();
   }
+  const expandedPaths = new Set(appStore.state.expandedPaths);
   expandAncestors(path, expandedPaths);
+  appStore.setState((s) => ({ ...s, expandedPaths }));
   await openFile(path);
   const activeLabel = document.querySelector<HTMLElement>('.tree-label.active');
   activeLabel?.scrollIntoView({ block: 'center' });
@@ -1190,9 +1207,11 @@ contentEl.addEventListener('click', (e) => {
 
 toolbarPathEl.title = 'Reveal in folder tree';
 toolbarPathEl.addEventListener('click', () => {
-  const { currentPath, expandedPaths } = state.getState();
+  const { currentPath } = appStore.state;
   if (!currentPath) return;
+  const expandedPaths = new Set(appStore.state.expandedPaths);
   expandAncestors(currentPath, expandedPaths);
+  appStore.setState((s) => ({ ...s, expandedPaths }));
   persistState();
   const activeLabel = document.querySelector<HTMLElement>('.tree-label.active');
   activeLabel?.scrollIntoView({ block: 'center' });
@@ -1209,7 +1228,7 @@ function afterModeChange(): void {
   // doing anything diagram-specific.
   updateOutline();
 
-  const { viewMode, currentRaw } = state.getState();
+  const { viewMode, currentRaw } = appStore.state;
   if (viewMode !== 'rendered' || currentRaw === null) return;
   void Promise.all([
     renderingEngine.runMermaid(contentEl),
@@ -1373,7 +1392,7 @@ toolbarActionClusterEl.appendChild(presentBtn);
 
 /** Shows/hides the Present button based on the active tab's file type and load state. */
 function updatePresentButtonVisibility(): void {
-  const { currentPath, currentRaw } = state.getState();
+  const { currentPath, currentRaw } = appStore.state;
   if (!currentPath) {
     presentBtn.classList.add('hidden');
     return;
@@ -1473,7 +1492,7 @@ function openHtmlPresentation(path: string): void {
 }
 
 function openPresentation(): void {
-  const { currentPath, currentRaw } = state.getState();
+  const { currentPath, currentRaw } = appStore.state;
   if (!currentPath) return;
 
   const isHtml = /\.html?$/i.test(currentPath);
@@ -1615,12 +1634,12 @@ document.addEventListener('keydown', (e) => {
 
 // --- Search -------------------------------------------------------------------------------
 
-const searchManager = new SearchManager(state, { treeEl, contentMatchesEl }, navigateToFile);
+const searchManager = new SearchManager({ treeEl, contentMatchesEl }, navigateToFile);
 
 searchEl.addEventListener('input', () => {
   const raw = searchEl.value;
   searchManager.filterTree(raw);
-  state.setState({ search: raw });
+  appStore.setState((s) => ({ ...s, search: raw }));
   persistState();
   searchManager.scheduleContentSearch(raw);
 });
@@ -1644,7 +1663,7 @@ copyPopover.init();
  * it explicitly afterward, independent of loop order.
  */
 async function rehydrateAdhocTabs(): Promise<void> {
-  const { openTabs, currentPath: originalCurrentPath, currentRaw: originalCurrentRaw } = state.getState();
+  const { openTabs, currentPath: originalCurrentPath, currentRaw: originalCurrentRaw } = appStore.state;
   const adhocTabs = openTabs.filter((p) => FileManager.isAdhocPath(p));
   if (adhocTabs.length === 0) return;
 
@@ -1673,21 +1692,22 @@ async function rehydrateAdhocTabs(): Promise<void> {
   // loop ran, rather than leaving it on the last-processed ad-hoc tab.
   if (originalCurrentPath && FileManager.isAdhocPath(originalCurrentPath)) {
     if (validPaths.has(originalCurrentPath)) {
-      state.setState({
+      appStore.setState((s) => ({
+        ...s,
         openTabs: cleanedTabs,
         currentPath: originalCurrentPath,
         currentRaw: fileManager.getContent(originalCurrentPath),
-      });
+      }));
     } else {
       // The originally-active ad-hoc tab 404'd - fall back to no active tab.
       // (Matches closeTab()'s existing fallback-to-null convention rather
       // than guessing another tab should become active.)
-      state.setState({ openTabs: cleanedTabs, currentPath: null, currentRaw: null });
+      appStore.setState((s) => ({ ...s, openTabs: cleanedTabs, currentPath: null, currentRaw: null }));
     }
   } else {
     // Original current tab was a tree-based path (or null) - leave it exactly
     // as persisted; only openTabs needs the 404-cleanup applied.
-    state.setState({ openTabs: cleanedTabs, currentPath: originalCurrentPath, currentRaw: originalCurrentRaw });
+    appStore.setState((s) => ({ ...s, openTabs: cleanedTabs, currentPath: originalCurrentPath, currentRaw: originalCurrentRaw }));
   }
 }
 
@@ -1712,7 +1732,7 @@ async function init(): Promise<void> {
   // If the saved rootDir is non-empty, attempt to re-apply it on the server.
   // On any failure (bad path, network error) we silently clear rootDir so the
   // server continues using its compiled-in default.
-  const { rootDir } = state.getState();
+  const { rootDir } = appStore.state;
   if (rootDir) {
     try {
       const res = await fetch('/api/root', {
@@ -1721,11 +1741,11 @@ async function init(): Promise<void> {
         body: JSON.stringify({ path: rootDir }),
       });
       if (!res.ok) {
-        state.setState({ rootDir: '' });
+        appStore.setState((s) => ({ ...s, rootDir: '' }));
         persistState();
       }
     } catch {
-      state.setState({ rootDir: '' });
+      appStore.setState((s) => ({ ...s, rootDir: '' }));
       persistState();
     }
   }
@@ -1735,7 +1755,7 @@ async function init(): Promise<void> {
   await loadTree();
   renderTabs();
 
-  const { search } = state.getState();
+  const { search } = appStore.state;
   if (search) {
     searchEl.value = search;
     searchManager.filterTree(search);
@@ -1745,7 +1765,7 @@ async function init(): Promise<void> {
   // Re-read currentPath here rather than reusing an earlier destructure -
   // rehydrateAdhocTabs() above may have changed it (e.g. dropped it to null
   // if the persisted ad-hoc tab 404'd).
-  const { currentPath } = state.getState();
+  const { currentPath } = appStore.state;
   if (currentPath && FileManager.isAdhocPath(currentPath)) {
     toolbarPathEl.textContent = currentPath;
     toolbarEl.classList.remove('hidden');
