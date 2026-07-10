@@ -10,6 +10,7 @@
 
 import { appStore, STORAGE_KEY } from './store';
 import type { AppState, PersistedState } from './store';
+import { defaultSidebarLayout } from './sectionRegistry';
 
 /**
  * Reads persisted state from localStorage (if any), merges it over the
@@ -31,7 +32,14 @@ export function hydrateFromLocalStorage(): void {
     rootDir: persisted.rootDir ?? '',
     isEditing: false, // transient; always reset on load
     dirtyPaths: new Set<string>(), // transient; always reset on load
-    sidebarLayout: persisted.sidebarLayout ?? null,
+    sidebarLayout: persisted.sidebarLayout
+      ? {
+          ...persisted.sidebarLayout,
+          secondaryColumnWidth: persisted.sidebarLayout.secondaryColumnWidth > 0
+            ? persisted.sidebarLayout.secondaryColumnWidth
+            : 280,
+        }
+      : defaultSidebarLayout(),
   }));
 }
 
