@@ -364,6 +364,39 @@ export function filterList(listEl: HTMLElement, query: string): boolean {
   return anyVisible;
 }
 
+/** Whether `clientY` is above the vertical midpoint of `el` - used to decide drop-above vs drop-below. */
+export function isAboveMidpoint(el: HTMLElement, clientY: number): boolean {
+  const midY = el.getBoundingClientRect().top + el.offsetHeight / 2;
+  return clientY < midY;
+}
+
+/**
+ * Given the full list of order-keyed items and the subset sharing the drop
+ * target's group (e.g. the same sidebar column), returns a new full list with
+ * `draggedId` removed and reinserted immediately before/after `targetId`,
+ * renumbering the group 0..n-1. Items outside the group are returned
+ * unchanged. Returns null if `targetId` is not found within `groupItems`.
+ */
+export function reorderByDrop<T extends { id: string; order: number }>(
+  allItems: T[],
+  groupItems: T[],
+  draggedId: string,
+  targetId: string,
+  above: boolean
+): T[] | null {
+  const ids = groupItems
+    .filter((item) => item.id !== draggedId)
+    .sort((a, b) => a.order - b.order)
+    .map((item) => item.id);
+  const targetIndex = ids.indexOf(targetId);
+  if (targetIndex === -1) return null;
+  ids.splice(above ? targetIndex : targetIndex + 1, 0, draggedId);
+  const orderById = new Map(ids.map((id, index) => [id, index]));
+  return allItems.map((item) =>
+    orderById.has(item.id) ? { ...item, order: orderById.get(item.id) as number } : item
+  );
+}
+
 /**
  * Expands every ancestor directory of `filePath` in the sidebar tree - used
  * when jumping to a file via an in-document link or a content search result.

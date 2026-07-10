@@ -8,6 +8,7 @@
  */
 
 import { appStore } from './store';
+import { isAboveMidpoint, reorderByDrop } from './domHelpers';
 
 export type SectionColumn = 'primary' | 'secondary';
 
@@ -55,6 +56,9 @@ export class SectionRegistryManager {
   private readonly secondaryContainer: HTMLElement;
   private readonly wrappers = new Map<string, HTMLElement>();
 
+  /** id of the section currently being dragged, or null when no drag is in progress. */
+  private _draggedId: string | null = null;
+
   /** Called by drag handlers (Task 4/5) when the user commits a layout change. */
   onLayoutChange: ((layout: SidebarLayoutState) => void) | null = null;
 
@@ -87,8 +91,66 @@ export class SectionRegistryManager {
     wrapper.appendChild(header);
     wrapper.appendChild(def.element);
 
+    dragHandle.addEventListener('dragstart', (e: DragEvent) => {
+      e.dataTransfer?.setData('text/plain', def.id);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      this._draggedId = def.id;
+    });
+
+    dragHandle.addEventListener('dragend', () => {
+      this._draggedId = null;
+      this.clearDropIndicators();
+    });
+
+    wrapper.addEventListener('dragover', (e: DragEvent) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const above = isAboveMidpoint(wrapper, e.clientY);
+      for (const other of this.wrappers.values()) {
+        if (other === wrapper) continue;
+        other.classList.remove('drop-above', 'drop-below');
+      }
+      wrapper.classList.toggle('drop-above', above);
+      wrapper.classList.toggle('drop-below', !above);
+    });
+
+    wrapper.addEventListener('drop', (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation(); // required: wrapper is a DOM child of primaryContainer/secondaryContainer;
+      // without this, the drop also bubbles to the container-level cross-column
+      // handler that Task 5 will add, corrupting sibling order
+      const targetId = wrapper.dataset.sectionId;
+      const draggedId = this._draggedId;
+      this.clearDropIndicators();
+      if (!draggedId || !targetId || draggedId === targetId) return;
+      const above = isAboveMidpoint(wrapper, e.clientY);
+      this.reorderWithinColumn(draggedId, targetId, above);
+    });
+
     this.wrappers.set(def.id, wrapper);
     this.applyLayout();
+  }
+
+  private clearDropIndicators(): void {
+    for (const wrapper of this.wrappers.values()) {
+      wrapper.classList.remove('drop-above', 'drop-below');
+    }
+  }
+
+  /** Reorder dragged section relative to target, within target's column, and persist. */
+  private reorderWithinColumn(draggedId: string, targetId: string, above: boolean): void {
+    const layout = appStore.state.sidebarLayout;
+    if (!layout) return;
+    const targetEntry = layout.sections.find((s) => s.id === targetId);
+    if (!targetEntry) return;
+
+    const groupItems = layout.sections.filter((s) => s.column === targetEntry.column);
+    const newSections = reorderByDrop(layout.sections, groupItems, draggedId, targetId, above);
+    if (!newSections) return;
+
+    appStore.setState((s) => ({ ...s, sidebarLayout: { ...layout, sections: newSections } }));
+    this.applyLayout();
+    if (appStore.state.sidebarLayout) this.onLayoutChange?.(appStore.state.sidebarLayout);
   }
 
   /** Force re-application of the current layout (e.g. after external state change). */
