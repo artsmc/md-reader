@@ -6,12 +6,12 @@
  * class in sync with the requested mode, persists the chosen mode to state,
  * and delegates re-rendering of the currently open file to RenderingEngine.
  *
- * Dependency graph: imports state.ts and rendering.ts only (see state.ts header for the full graph).
+ * Dependency graph: imports store.ts and rendering.ts only (see store.ts header for the full graph).
  */
-import { StateManager } from './state';
+import { appStore, type ViewMode } from './store';
 import { RenderingEngine } from './rendering';
 
-export type ViewMode = 'raw' | 'rendered';
+export type { ViewMode };
 
 /** Owns the raw/rendered toggle buttons and mode-change side effects. */
 export class ViewModeManager {
@@ -19,10 +19,7 @@ export class ViewModeManager {
   private readonly modeRawBtn: HTMLElement;
   private readonly contentEl: HTMLElement;
 
-  constructor(
-    private readonly state: StateManager,
-    private readonly renderingEngine: RenderingEngine,
-  ) {
+  constructor(private readonly renderingEngine: RenderingEngine) {
     this.modeRenderedBtn = this.requireEl('mode-rendered');
     this.modeRawBtn = this.requireEl('mode-raw');
     this.contentEl = this.requireEl('content');
@@ -35,7 +32,7 @@ export class ViewModeManager {
   init(): void {
     this.modeRenderedBtn.addEventListener('click', () => this.setMode('rendered'));
     this.modeRawBtn.addEventListener('click', () => this.setMode('raw'));
-    this.setMode(this.state.getState().viewMode);
+    this.setMode(appStore.state.viewMode);
   }
 
   /**
@@ -48,16 +45,15 @@ export class ViewModeManager {
     // mode being left - the toggle buttons are disabled while editing
     // (disableToggle()), but guard here too since setMode() is also called
     // programmatically (e.g. init()).
-    if (this.state.getState().isEditing) return;
+    if (appStore.state.isEditing) return;
 
     this.modeRenderedBtn.classList.toggle('active', mode === 'rendered');
     this.modeRawBtn.classList.toggle('active', mode === 'raw');
 
-    const { viewMode, currentRaw } = this.state.getState();
+    const { viewMode, currentRaw } = appStore.state;
     if (mode === viewMode) return;
 
-    this.state.setState({ viewMode: mode });
-    this.state.persist();
+    appStore.setState(s => ({ ...s, viewMode: mode }));
 
     if (currentRaw !== null) {
       const rendered = this.renderingEngine.render(currentRaw, mode);
