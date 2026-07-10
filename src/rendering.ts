@@ -37,7 +37,8 @@
  * `new Worker(new URL(...))` pattern or a `?worker` import suffix, since it
  * never references an external worker script file at runtime.
  */
-import type { StateManager, ViewMode } from './state';
+import { appStore } from './store';
+import type { ViewMode } from './store';
 import { escapeAttr, normalizeRelativePath, resolveAssetUrl } from './domHelpers';
 import { tryRenderBeautiful } from './beautifulMermaid';
 
@@ -59,7 +60,7 @@ function isExternalOrSpecialHref(href: string | null | undefined): boolean {
 
 /** Renders markdown to a detached HTMLElement (marked) or a raw `<pre>`, wrapping mermaid fences for a later `runMermaid`. */
 export class RenderingEngine {
-  constructor(private readonly stateManager: StateManager) {
+  constructor() {
     this.configureMarked();
     mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' });
   }
@@ -234,7 +235,7 @@ export class RenderingEngine {
   }
 
   private configureMarked(): void {
-    const currentPath = (): string | null => this.stateManager.getState().currentPath;
+    const currentPath = (): string | null => appStore.state.currentPath;
 
     marked.use({
       renderer: {
