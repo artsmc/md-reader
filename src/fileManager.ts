@@ -3,12 +3,12 @@
  *
  * Extracted from public/app.js (lines 476-567). Owns the tab content cache
  * and per-tab scroll positions, and syncs open tabs / current file into
- * StateManager. DOM rendering and scroll restoration remain the caller's
+ * appStore. DOM rendering and scroll restoration remain the caller's
  * responsibility - this module never touches the DOM.
  *
- * Dependency graph: imports state.ts only (see state.ts header for the full graph).
+ * Dependency graph: imports store.ts only.
  */
-import { StateManager } from './state';
+import { appStore } from './store';
 
 /** A single fetched file's content and load time (see FRS FileHandle). */
 export interface FileHandle {
@@ -24,7 +24,7 @@ export class FileManager {
   /** Per-tab file mtimes (ms) from GET /api/file, for conflict detection (Phase 18). */
   private readonly tabMtimes = new Map<string, number>();
 
-  constructor(private readonly stateManager: StateManager) {}
+  constructor() {}
 
   /**
    * Returns true if `path` is a synthetic ad-hoc tab path (format
@@ -43,7 +43,7 @@ export class FileManager {
    * failed to load.
    */
   async openFile(path: string, previousScrollTop = 0): Promise<string | null> {
-    const { currentPath, openTabs } = this.stateManager.getState();
+    const { currentPath, openTabs } = appStore.state;
     if (currentPath && currentPath !== path) {
       this.tabScrollPositions.set(currentPath, previousScrollTop);
     }
@@ -51,11 +51,12 @@ export class FileManager {
     const content = path.toLowerCase().endsWith('.md') ? await this.fetchAndCache(path) : null;
     const nextTabs = openTabs.includes(path) ? openTabs : [...openTabs, path];
 
-    this.stateManager.setState({
+    appStore.setState(s => ({
+      ...s,
       openTabs: nextTabs,
       currentPath: path,
       currentRaw: content,
-    });
+    }));
 
     return content;
   }
@@ -70,7 +71,7 @@ export class FileManager {
    * in state.
    */
   openAdhocFile(path: string, content: string, previousScrollTop = 0): void {
-    const { currentPath, openTabs } = this.stateManager.getState();
+    const { currentPath, openTabs } = appStore.state;
     if (currentPath && currentPath !== path) {
       this.tabScrollPositions.set(currentPath, previousScrollTop);
     }
@@ -78,11 +79,12 @@ export class FileManager {
     this.tabContentCache.set(path, content);
     const nextTabs = openTabs.includes(path) ? openTabs : [...openTabs, path];
 
-    this.stateManager.setState({
+    appStore.setState(s => ({
+      ...s,
       openTabs: nextTabs,
       currentPath: path,
       currentRaw: content,
-    });
+    }));
   }
 
   /**
@@ -92,7 +94,7 @@ export class FileManager {
    * for rendering whatever `currentPath` becomes.
    */
   closeTab(path: string): void {
-    const { openTabs, currentPath } = this.stateManager.getState();
+    const { openTabs, currentPath } = appStore.state;
     const idx = openTabs.indexOf(path);
     if (idx === -1) return;
 
@@ -102,16 +104,17 @@ export class FileManager {
     this.tabMtimes.delete(path);
 
     if (currentPath !== path) {
-      this.stateManager.setState({ openTabs: nextTabs });
+      appStore.setState(s => ({ ...s, openTabs: nextTabs }));
       return;
     }
 
     const fallback = nextTabs[Math.min(idx, nextTabs.length - 1)] ?? null;
-    this.stateManager.setState({
+    appStore.setState(s => ({
+      ...s,
       openTabs: nextTabs,
       currentPath: fallback,
       currentRaw: fallback ? this.getContent(fallback) : null,
-    });
+    }));
   }
 
   /** Returns cached content for `path`, or null if never loaded / load failed. */
@@ -121,7 +124,7 @@ export class FileManager {
 
   /** Returns the current list of open tab paths. */
   getAllTabs(): string[] {
-    return this.stateManager.getState().openTabs;
+    return appStore.state.openTabs;
   }
 
   /** Returns the saved scroll position for `path`, defaulting to 0. */
