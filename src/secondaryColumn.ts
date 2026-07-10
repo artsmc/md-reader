@@ -16,7 +16,7 @@ const HIDDEN_CLASS = 'hidden';
 export class SecondaryColumnManager {
   private _columnEl: HTMLElement;
   private _dividerEl: HTMLElement;
-  /** Stored for Task 7 (resize divider drag), which calls it on drag commit. */
+  /** Called on resize drag commit (pointerup), with the final column width in px. */
   onWidthChange: (px: number) => void;
   private _onCollapsedChange: (collapsed: boolean) => void;
   private _collapsed: boolean = false;
@@ -48,6 +48,45 @@ export class SecondaryColumnManager {
     header.appendChild(collapseBtn);
     this._columnEl.appendChild(header);
     this.collapseBtn = collapseBtn;
+
+    this._wireResizeDivider();
+  }
+
+  /**
+   * Wire the pointer-delta resize drag on `_dividerEl`. Uses pointer capture so
+   * `pointermove` keeps tracking even if the pointer leaves the divider element,
+   * which is the standard approach for resize handles. Clamps to a 120px minimum
+   * and 50% of window width maximum. Commits the new width via `onWidthChange`
+   * only on drag end (pointerup), not on every move.
+   */
+  private _wireResizeDivider(): void {
+    const columnEl = this._columnEl;
+    const dividerEl = this._dividerEl;
+    const onWidthChange = this.onWidthChange;
+
+    dividerEl.addEventListener('pointerdown', (startEvent: PointerEvent) => {
+      dividerEl.setPointerCapture(startEvent.pointerId);
+      dividerEl.classList.add('resizing');
+      const startX = startEvent.clientX;
+      const startWidth = columnEl.offsetWidth;
+
+      function onMove(e: PointerEvent): void {
+        const delta = e.clientX - startX;
+        const newWidth = Math.max(120, Math.min(startWidth + delta, window.innerWidth * 0.5));
+        columnEl.style.width = newWidth + 'px';
+      }
+
+      function onUp(e: PointerEvent): void {
+        dividerEl.releasePointerCapture(e.pointerId);
+        dividerEl.classList.remove('resizing');
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        onWidthChange(columnEl.offsetWidth);
+      }
+
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp);
+    });
   }
 
   /**
