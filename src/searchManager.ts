@@ -6,11 +6,11 @@
  * itself lives in domHelpers.filterList so it can be shared with the folder
  * visibility panel.
  *
- * Dependency graph: imports state.ts and domHelpers.ts (rendering.ts is an
- * allowed dependency per specs/FRS.md but is unused here). See state.ts
+ * Dependency graph: imports store.ts and domHelpers.ts (rendering.ts is an
+ * allowed dependency per specs/FRS.md but is unused here). See store.ts
  * header for the full graph.
  */
-import type { StateManager } from './state';
+import { appStore } from './store';
 import { expandAncestors, filterList } from './domHelpers';
 
 export interface SearchResult {
@@ -64,7 +64,6 @@ export class SearchManager {
   private lastQuery = '';
 
   constructor(
-    private readonly state: StateManager,
     private readonly els: SearchManagerElements,
     private readonly onNavigate: NavigateToFile,
   ) {
@@ -187,7 +186,7 @@ export class SearchManager {
     }
 
     const qLower = query.toLowerCase();
-    const { hiddenFolders } = this.state.getState();
+    const { hiddenFolders } = appStore.state;
     const nameMatchedPaths = new Set(
       Array.from(this.els.treeEl.querySelectorAll<HTMLElement>('.tree-file .tree-label'))
         .filter((label) => (label.textContent ?? '').toLowerCase().includes(qLower))
@@ -255,9 +254,9 @@ export class SearchManager {
     item.appendChild(pathEl);
     item.appendChild(snippetEl);
     item.addEventListener('click', () => {
-      const { expandedPaths } = this.state.getState();
+      const expandedPaths = new Set(appStore.state.expandedPaths);
       expandAncestors(r.path, expandedPaths);
-      this.state.persist();
+      appStore.setState(s => ({ ...s, expandedPaths }));
       const root = SearchManager.hasRoot(r) ? r.root : undefined;
       void this.onNavigate(r.path, root);
     });
