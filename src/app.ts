@@ -29,6 +29,8 @@ import { ContextMenuManager } from './contextMenu';
 import { ThemeManager } from './themeManager';
 import { expandAncestors, animateHeightToggle, copyToClipboard, copySvgAsPng, copySvgAsJpeg } from './domHelpers';
 import * as htmlViewer from './htmlViewer';
+import { SectionRegistryManager, defaultSidebarLayout } from './sectionRegistry';
+import { SecondaryColumnManager } from './secondaryColumn';
 
 interface TreeNode {
   type: 'dir' | 'file';
@@ -56,6 +58,9 @@ if ('serviceWorker' in navigator) {
 const mainEl = requireEl('main');
 const sidebarEl = requireEl('sidebar');
 const treeEl = requireEl('tree');
+const sectionsPrimaryEl = requireEl('sections-primary');
+const columnDividerEl = requireEl('column-divider');
+const secondaryColumnEl = requireEl('secondary-column');
 const searchEl = requireEl<HTMLInputElement>('search');
 const contentEl = requireEl('content');
 const placeholderEl = requireEl('placeholder');
@@ -219,7 +224,6 @@ const outlineContentEl = document.createElement('div');
 outlineContentEl.className = 'outline-content';
 outlinePanelEl.appendChild(outlineContentEl);
 
-sidebarEl.appendChild(outlinePanelEl);
 const outlineManager = new OutlineManager(outlineContentEl);
 
 // Backlinks panel: sibling of the outline panel, same construction shape
@@ -241,8 +245,70 @@ const backlinksContentEl = document.createElement('div');
 backlinksContentEl.className = 'backlinks-content';
 backlinksPanelEl.appendChild(backlinksContentEl);
 
-sidebarEl.appendChild(backlinksPanelEl);
 const backlinksManager = new BacklinksManager(backlinksContentEl, (path) => void navigateToFile(path));
+
+// --- Sidebar layout (sections registry + secondary column) ---------------------------------
+//
+// The registry owns physical placement of section wrappers (Files, Outline,
+// Backlinks) into #sections-primary / #secondary-column per the persisted
+// SidebarLayoutState, plus all drag-and-drop wiring for reorder/pop-out. See
+// specs/sidebar-layout-preferences/TR.md §7.
+
+const secondaryColumn = new SecondaryColumnManager(
+  secondaryColumnEl,
+  columnDividerEl,
+  (widthPx) => {
+    appStore.setState((s) => ({
+      ...s,
+      sidebarLayout: s.sidebarLayout
+        ? { ...s.sidebarLayout, secondaryColumnWidth: widthPx }
+        : defaultSidebarLayout(),
+    }));
+  },
+  (collapsed) => {
+    appStore.setState((s) => ({
+      ...s,
+      sidebarLayout: s.sidebarLayout
+        ? { ...s.sidebarLayout, secondaryColumnCollapsed: collapsed }
+        : defaultSidebarLayout(),
+    }));
+  },
+);
+
+const registry = new SectionRegistryManager(sectionsPrimaryEl, secondaryColumnEl);
+
+registry.onLayoutChange = (layout) => {
+  appStore.setState((s) => ({ ...s, sidebarLayout: layout }));
+  const hasSecondary = layout.sections.some((sec) => sec.column === 'secondary');
+  if (hasSecondary) {
+    secondaryColumn.show(layout.secondaryColumnWidth, layout.secondaryColumnCollapsed);
+    columnDividerEl.classList.remove('hidden');
+  } else {
+    secondaryColumn.hide();
+    columnDividerEl.classList.add('hidden');
+  }
+};
+
+// treeEl/outlinePanelEl/backlinksPanelEl are already in the DOM as direct
+// children of #sidebar (built statically in index.html / above) - register()
+// moves each into a .sidebar-section wrapper via standard appendChild move
+// semantics, no manual removeChild needed.
+registry.register({ id: 'files', title: 'Files', element: treeEl });
+registry.register({ id: 'outline', title: 'Outline', element: outlinePanelEl });
+registry.register({ id: 'backlinks', title: 'Backlinks', element: backlinksPanelEl });
+
+// Apply persisted secondary column visibility on startup, mirroring the
+// show/hide branch in onLayoutChange above.
+{
+  const layout = appStore.state.sidebarLayout;
+  if (layout) {
+    const hasSecondary = layout.sections.some((sec) => sec.column === 'secondary');
+    if (hasSecondary) {
+      secondaryColumn.show(layout.secondaryColumnWidth, layout.secondaryColumnCollapsed);
+      columnDividerEl.classList.remove('hidden');
+    }
+  }
+}
 
 // Phase 19: AI suggest-edit. Constructed before CopyPopoverManager since the
 // latter's onSuggestEdit callback closes over this instance.
