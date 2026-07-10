@@ -10,7 +10,7 @@
  * Dependency graph: imports state.ts and domHelpers.ts (unchanged). See
  * state.ts header for the full graph.
  */
-import type { StateManager } from './state';
+import { appStore } from './store';
 import { getSelectionAsMarkdown } from './domHelpers';
 
 const SELECTION_DEBOUNCE_MS = 150;
@@ -35,7 +35,6 @@ export class CopyPopoverManager {
   private selectionTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
-    private readonly state: StateManager,
     private readonly els: CopyPopoverElements,
     private readonly callbacks: CopyPopoverCallbacks,
   ) {}
@@ -67,7 +66,7 @@ export class CopyPopoverManager {
       this.callbacks.onSelectionCleared();
       return;
     }
-    const { viewMode, currentPath } = this.state.getState();
+    const { viewMode, currentPath } = appStore.state;
     const markdown = getSelectionAsMarkdown(this.els.contentEl, viewMode);
     if (!markdown) {
       this.callbacks.onSelectionCleared();
