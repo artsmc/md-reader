@@ -76,13 +76,9 @@ as "modified since read."
   as an MVP foundation for the user's stated future vision ("render live
   specs from living code") — that broader vision is NOT built tonight.
 
-**Credentials:** `LITELLM_API_KEY`/`LITELLM_BASE_URL` copied from
-`/home/artsmc/applications/piee/deepaccess2/agent-layer/.env` into this
-project's own gitignored `.env`, verified reachable (model roster confirmed
-via `GET /v1/models`). Deliberately did NOT copy that file's AWS GovCloud
-SSO credentials, RDS/database passwords, or S3/Bedrock config — user asked
-specifically for "inference keys," and that file's other secrets belong to
-an unrelated, more sensitive system (a GovCloud compliance-adjacent app).
+**Credentials:** `LITELLM_API_KEY`/`LITELLM_BASE_URL` live in this project's
+own gitignored `.env`, verified reachable (model roster confirmed via
+`GET /v1/models`).
 The LiteLLM key must stay server-side in `ai-service`'s process env — never
 serialize it into a response the frontend can read.
 
@@ -374,9 +370,8 @@ and interactively verified as of the end of Phase 3.
   **Mid-verification discovery: this md-reader instance's browser tab is
   shared with live, concurrent human use** — mid-testing, the app's root
   silently changed out from under the automated session (from the
-  Phase-10 scratch fixture root to `/home/artsmc/applications/piee/
-  deepaccess2`, viewing real `ace/cline-docs/systemArchitecture.md`
-  content), and presentation-mode state stopped matching between
+  Phase-10 scratch fixture root to another local project, viewing its
+  real docs), and presentation-mode state stopped matching between
   `eval`-checked DOM state and subsequent `screenshot` calls. This was not
   an app bug — Phase 10 never touched presentation-mode logic — but
   contamination from someone else driving the same tab. Once recognized,
@@ -778,7 +773,7 @@ boundary (as opposed to replacing the range's contents) needs this same
 insertion.**
 
 **Verification note:** the real LiteLLM sandbox was unreachable from this
-session (DNS resolution failure for `litellm-sandbox.piee-dev.co` —
+session (DNS resolution failure for the proxy's host —
 environment/network limitation, not an app bug). Verified the full
 trigger → loading → result → Accept/Reject pipeline live via
 `agent-browser` by stubbing `window.fetch` for `/api/suggest-edit` to

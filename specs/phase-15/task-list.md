@@ -152,7 +152,7 @@ with no overlap and is not a prerequisite).
       `sqlite3 /home/artsmc/tools/md-reader/data/activity.sqlite3 "SELECT * FROM events WHERE type='ask' ORDER BY ts DESC LIMIT 3"`
     - Confirm rows exist with populated `answer` and `sources` fields (FRD AC-13).
   - **Measured results** (smart tier / claude-4.5-sonnet, direct to :4401, explicit `root`, shared `ROOT_DIR` never touched):
-    - **Test A — multi-file, root `/home/artsmc/applications/piee/deepaccess2` (1,611-file outline), target ≤ 15 s:**
+    - **Test A — multi-file, a large local project root (1,611-file outline), target ≤ 15 s:**
       Question "How does authentication relate to user management…". Read **4 files**
       (`auth/README.md`, `user_management/README.md`, `auth/CLAUDE.md`, `user_management/CLAUDE.md`)
       in a **single `readDocFiles` call (batchSize=4)**. Latency: **59.2 s cold** (first call

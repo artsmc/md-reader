@@ -2,7 +2,7 @@
 
 ## User Problems
 - Markdown documentation is scattered across many project directories
-  (`applications/`, `piee/`, `tools/`, etc.) with no single place to browse
+  (`applications/`, `work/`, `tools/`, etc.) with no single place to browse
   it with rendered diagrams
 - Switching which project's docs you're reading previously required
   restarting the server with a different `MD_READER_ROOT` env var
